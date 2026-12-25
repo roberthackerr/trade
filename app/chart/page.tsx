@@ -68,7 +68,14 @@ export default function ChartPage() {
   useEffect(() => {
     if (appliedDirRef.current) return;
     try {
-      const fromUrl = new URLSearchParams(window.location.search).get('dir');
+      const params = new URLSearchParams(window.location.search);
+      // An explicit ?pair=BASEQUOTE deep link (handled by MarketContext) wins
+      // over the legacy ?dir=mga shortcut.
+      if (params.get('pair')) {
+        appliedDirRef.current = true;
+        return;
+      }
+      const fromUrl = params.get('dir');
       if (fromUrl === 'mga') {
         appliedDirRef.current = true;
         selectPair('MGA', selectedCurrency);
@@ -79,6 +86,32 @@ export default function ChartPage() {
       // Defaults apply.
     }
   }, [selectedCurrency, selectPair]);
+
+  // Keep the pair in the URL (?pair=BTCUSD) so chart links are shareable and
+  // bookmarkable: updated on every pair change, without reloading the page.
+  // Child effects run before the MarketProvider's mount effects, so on the
+  // first pass the incoming deep link (?pair=ETHMGA or legacy ?c=EURUSD) has
+  // not been applied yet — never clobber it before MarketContext reads it.
+  const urlPairSyncedRef = useRef(false);
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      const canonical = `${pairBase}${pairQuote}`;
+      if (!urlPairSyncedRef.current) {
+        const incoming = url.searchParams.get('pair') ?? url.searchParams.get('c');
+        if (incoming && incoming !== canonical && parsePairInput(incoming)) return;
+        urlPairSyncedRef.current = true;
+      }
+      if (url.searchParams.get('pair') !== canonical || url.searchParams.has('c')) {
+        url.searchParams.set('pair', canonical);
+        url.searchParams.delete('c');
+        const qs = url.searchParams.toString();
+        window.history.replaceState(null, '', `${url.pathname}${qs ? `?${qs}` : ''}`);
+      }
+    } catch {
+      // URL sync is best-effort.
+    }
+  }, [pairBase, pairQuote]);
 
   const baseChange = pairBase === 'MGA' ? 0 : quotes?.[pairBase]?.change24hPct ?? null;
   const quoteChange = pairQuote === 'MGA' ? 0 : quotes?.[pairQuote]?.change24hPct ?? null;
