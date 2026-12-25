@@ -1,0 +1,1127 @@
+'use client';
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { useLanguage } from './LanguageContext';
+import { useMarket } from './MarketContext';
+import { useNotifications } from './NotificationContext';
+import { API_BASE_PATH, type AssetCode, type PairQuote } from '../lib/fx';
+import {
+  fromMga,
+  isAnyCurrency,
+  mgaRateOf,
+  pairRate,
+  type AnyCurrency,
+} from '../lib/pairs';
+import {
+  DEFAULT_MIN_BASE_MICRO,
+  DEFAULT_MIN_TRADE_MGA,
+  DEFAULT_POSITION_DURATIONS,
+  durationShortLabel,
+  isPairDisabled,
+  minTotalMgaForPair,
+  pairKey,
+  type SiteSettings,
+  type TradeStrategy,
+} from '../lib/site-shared';
+
+export type BotStrategy = 'auto' | TradeStrategy;
+
+export type BotLogKind = 'trade' | 'info' | 'error';
+export type BotLog = { id: string; at: number; kind: BotLogKind; text: string };
+export type BotLastSignal = {
+  at: number;
+  direction: 'up' | 'down' | 'neutral';
+  confidence: number;
+  action: 'buy' | 'sell' | 'wait';
+  predictedChangePct: number;
+  price: number;
+  strategy?: TradeStrategy;
+  leverage?: number | null;
+  durationSec?: number | null;
+};
+export type BotState = {
+  active: boolean;
+  base: AnyCurrency;
+  quote: AnyCurrency;
+  horizonSec: number;
+  /** 'auto' lets the AI pick Spot or Margin (Long/Short); otherwise forces it. */
+  strategy: BotStrategy;
+  stake: string;
+  threshold: number;
+  maxTrades: number;
+  tradesCount: number;
+  logs: BotLog[];
+  lastSignal: BotLastSignal | null;
+  status: string;
+  lastRunAt: number | null;
+};
+
+export type BotMinimumInfo = {
+  minTotalMga: number;
+  minBaseMicro: number;
+  minBaseAmount: number;
+  /** Minimum stake in display currency, rounded safely upward to clear server checks. */
+  minStakeDisplay: number;
+  /** Effective minimum in MGA equivalent (accounts for minBaseMicro too). */
+  effectiveMinMga: number;
+  /** True when the admin set a specific minimum override for this pair. */
+  isPairOverride: boolean;
+  /** True when minBaseMicro is stricter than minTotalMga for this pair. */
+  governedByBaseMicro: boolean;
+  pairDisabled: boolean;
+  tradingDisabled: boolean;
+  displayCode: AnyCurrency;
+  /** True when live quotes are available for exact conversion. */
+  ready: boolean;
+};
+
+export type BotStakeValidation =
+  | {
+      ok: true;
+      stakeValue: number;
+      baseAmount: number;
+      estimatedMga: number;
+      displayCode: AnyCurrency;
+    }
+  | {
+      ok: false;
+      error: string;
+      displayCode: AnyCurrency;
+    };
+
+type BotPatch = Partial<
+  Pick<BotState, 'base' | 'quote' | 'horizonSec' | 'strategy' | 'stake' | 'threshold' | 'maxTrades'>
+>;
+
+type BotContextValue = {
+  bot: BotState;
+  hydrated: boolean;
+  site: SiteSettings | null;
+  siteLoaded: boolean;
+  analyzing: boolean;
+  nextRunAt: number | null;
+  minInfo: BotMinimumInfo;
+  stakeValidation: BotStakeValidation;
+  refreshSite: () => Promise<SiteSettings | null>;
+  updateConfig: (patch: BotPatch) => void;
+  start: () => Promise<boolean>;
+  stop: () => void;
+  resetSession: () => void;
+  clearLogs: () => void;
+};
+
+const STORAGE_KEY = 'nrbtrade-bot-v1';
+const BOT_INTERVAL_MS = 30_000;
+const THRESHOLDS = [50, 60, 70, 80, 90, 95];
+const MAX_TRADES = [1, 3, 5, 10, 20, 50];
+
+function displayCodeFor(
+  quotes: Record<AssetCode, PairQuote> | null,
+  code: AnyCurrency,
+): AnyCurrency {
+  return code === 'MGA' || mgaRateOf(quotes, code) > 0 ? code : 'MGA';
+}
+
+export function parseBotStake(raw: string): number {
+  const cleaned = raw.replace(/[\s\u00A0\u202F_]+/g, '').replace(',', '.');
+  if (!cleaned) return Number.NaN;
+  return Number(cleaned);
+}
+
+export function stakeDecimalsFor(code: AnyCurrency, value: number): number {
+  if (code === 'MGA') return 0;
+  if (Math.abs(value) >= 1) return 2;
+  if (Math.abs(value) >= 0.01) return 4;
+  return 6;
+}
+
+function ceilStake(value: number, code: AnyCurrency): number {
+  if (!Number.isFinite(value) || value <= 0) return code === 'MGA' ? 1 : 0;
+  if (code === 'MGA') return Math.ceil(value - 1e-9);
+  const decimals = stakeDecimalsFor(code, value);
+  const factor = 10 ** decimals;
+  return Math.ceil(value * factor - 1e-12) / factor;
+}
+
+export function formatBotAmount(value: number, code: AnyCurrency): string {
+  const decimals = stakeDecimalsFor(code, value);
+  return `${value.toLocaleString('fr-FR', { maximumFractionDigits: decimals })} ${code}`;
+}
+
+export function computeBotMinimum(
+  site: SiteSettings | null,
+  quotes: Record<AssetCode, PairQuote> | null,
+  base: AnyCurrency,
+  quote: AnyCurrency,
+  walletCurrency: AnyCurrency,
+  strategy: BotStrategy = 'spot',
+  leverage = 2,
+): BotMinimumInfo {
+  const displayCode = displayCodeFor(quotes, walletCurrency);
+  const minTotalMga = minTotalMgaForPair(site, base, quote);
+  const isPairOverride = typeof site?.pairMinMga?.[pairKey(base, quote)] === 'number';
+  const minBaseMicro = site?.minBaseMicro ?? DEFAULT_MIN_BASE_MICRO;
+  const pairDisabled = isPairDisabled(site, base, quote);
+  const tradingDisabled = site?.tradingEnabled === false;
+  const isMargin = strategy === 'margin';
+  const maxLeverage = Math.max(2, Math.floor(site?.maxLeverage ?? 2));
+  const leverageFactor = isMargin
+    ? Math.min(maxLeverage, Math.max(2, Math.floor(leverage) || 2))
+    : 1;
+
+  const baseAskMga = base === 'MGA' ? 1 : quotes?.[base]?.askMga ?? 0;
+  const pair = pairRate(quotes, base, quote);
+  const ready = Boolean(baseAskMga > 0 && pair && pair.ask > 0);
+
+  const minByMga = baseAskMga > 0 ? minTotalMga / baseAskMga : 0;
+  const minBaseBySetting = minBaseMicro / 1_000_000;
+  // Margin must cover both the minimum notional and the minimum margin order.
+  const minBaseForOrder = minByMga * leverageFactor;
+  const minBaseAmount = Math.max(minBaseBySetting, minBaseForOrder);
+  const governedByBaseMicro =
+    baseAskMga > 0 && minBaseBySetting > minBaseForOrder * (1 + 1e-9);
+  // Stake is the full purchase amount in Spot and the margin in Margin.
+  const effectiveMinMga =
+    baseAskMga > 0
+      ? Math.max(minTotalMga, Math.ceil((minBaseAmount * baseAskMga) / leverageFactor))
+      : minTotalMga;
+
+  let rawMinStake = fromMga(effectiveMinMga, quotes, displayCode);
+  if (ready && pair && pair.ask > 0) {
+    let minQuoteNeeded = (minBaseAmount * pair.ask) / leverageFactor;
+    if (quote === 'MGA') minQuoteNeeded = Math.ceil(minQuoteNeeded - 1e-9);
+    if (displayCode === quote) {
+      rawMinStake = minQuoteNeeded;
+    } else {
+      const displayToQuoteBid = pairRate(quotes, displayCode, quote)?.bid ?? 0;
+      if (displayToQuoteBid > 0) {
+        rawMinStake = minQuoteNeeded / displayToQuoteBid;
+      }
+    }
+  }
+
+  // Ensure the rounded-up minimum always clears the server's integer/micro checks.
+  const minStakeDisplay = ceilStake(rawMinStake, displayCode);
+
+  return {
+    minTotalMga,
+    minBaseMicro,
+    minBaseAmount,
+    minStakeDisplay,
+    effectiveMinMga,
+    isPairOverride,
+    governedByBaseMicro,
+    pairDisabled,
+    tradingDisabled,
+    displayCode,
+    ready,
+  };
+}
+
+function minimumErrorText(minInfo: BotMinimumInfo): string {
+  const stakeLabel = formatBotAmount(minInfo.minStakeDisplay, minInfo.displayCode);
+  if (minInfo.displayCode === 'MGA') {
+    return `Montant minimum requis : ${stakeLabel}.`;
+  }
+  return `Montant minimum requis : ${stakeLabel} (≈ ${minInfo.effectiveMinMga.toLocaleString('fr-FR')} Ar).`;
+}
+
+export function validateBotStake(
+  rawStake: string,
+  site: SiteSettings | null,
+  quotes: Record<AssetCode, PairQuote> | null,
+  base: AnyCurrency,
+  quote: AnyCurrency,
+  walletCurrency: AnyCurrency,
+  horizonSec?: number,
+  strategy: BotStrategy = 'spot',
+  leverage = 2,
+  side: 'buy' | 'sell' = 'buy',
+): BotStakeValidation {
+  const marginMode = strategy === 'margin';
+  const maxLeverage = Math.max(1, Math.floor(site?.maxLeverage ?? 1));
+  const leverageFactor = marginMode
+    ? Math.min(Math.max(2, maxLeverage), Math.max(2, Math.floor(leverage) || 2))
+    : 1;
+  const minInfo = computeBotMinimum(
+    site,
+    quotes,
+    base,
+    quote,
+    walletCurrency,
+    strategy,
+    leverageFactor,
+  );
+  const { displayCode } = minInfo;
+
+  if (minInfo.tradingDisabled) {
+    return {
+      ok: false,
+      error: 'Le trading est temporairement suspendu par l’administrateur.',
+      displayCode,
+    };
+  }
+  if (base === quote) {
+    return {
+      ok: false,
+      error: 'Choisissez deux devises différentes.',
+      displayCode,
+    };
+  }
+  if (minInfo.pairDisabled) {
+    return {
+      ok: false,
+      error: `La paire ${base}/${quote} est désactivée par l’administrateur.`,
+      displayCode,
+    };
+  }
+  if (marginMode && site && maxLeverage < 2) {
+    return {
+      ok: false,
+      error: 'Le trading sur marge est désactivé par l’administrateur.',
+      displayCode,
+    };
+  }
+  if (horizonSec !== undefined && horizonSec > 0 && site) {
+    // 'auto' may resolve to either strategy at trade time: its configured
+    // horizon is valid when allowed for at least one of them (the resolved
+    // duration is re-checked strictly against the final strategy in tick()).
+    const allowedDurations = marginMode
+      ? site.marginDurations.filter((sec) => sec > 0)
+      : strategy === 'auto'
+        ? Array.from(
+            new Set([
+              ...site.positionDurations,
+              ...site.marginDurations.filter((sec) => sec > 0),
+            ]),
+          )
+        : site.positionDurations;
+    if (allowedDurations.length > 0 && !allowedDurations.includes(horizonSec)) {
+      return {
+        ok: false,
+        error: 'Cette durée n’est plus autorisée par l’administrateur.',
+        displayCode,
+      };
+    }
+  }
+
+  const stakeValue = parseBotStake(rawStake);
+  if (!Number.isFinite(stakeValue) || stakeValue <= 0) {
+    return { ok: false, error: minimumErrorText(minInfo), displayCode };
+  }
+
+  if (!quotes || !minInfo.ready) {
+    if (stakeValue + 1e-9 < minInfo.minStakeDisplay) {
+      return { ok: false, error: minimumErrorText(minInfo), displayCode };
+    }
+    return {
+      ok: false,
+      error: 'Cours indisponible, réessayez dans un instant.',
+      displayCode,
+    };
+  }
+
+  if (stakeValue + 1e-9 < minInfo.minStakeDisplay) {
+    return { ok: false, error: minimumErrorText(minInfo), displayCode };
+  }
+
+  const pair = pairRate(quotes, base, quote);
+  // Margin Short sells at bid; Margin Long / Spot buy at ask.
+  const entryPrice = marginMode && side === 'sell' ? pair?.bid ?? 0 : pair?.ask ?? 0;
+  if (!pair || !(entryPrice > 0)) {
+    return {
+      ok: false,
+      error: 'Cours indisponible, réessayez dans un instant.',
+      displayCode,
+    };
+  }
+
+  const stakeQuote =
+    displayCode === quote
+      ? stakeValue
+      : stakeValue * (pairRate(quotes, displayCode, quote)?.bid ?? 0);
+  if (!(stakeQuote > 0)) {
+    return {
+      ok: false,
+      error: 'Conversion de la mise impossible pour cette paire.',
+      displayCode,
+    };
+  }
+
+  // In Margin the stake is the margin, so the exposure is leverage x margin.
+  const baseAmount = marginMode
+    ? (stakeQuote * leverageFactor) / entryPrice
+    : stakeQuote / entryPrice;
+  const baseMicro =
+    base === 'MGA' ? Math.round(baseAmount) * 1_000_000 : Math.round(baseAmount * 1_000_000);
+  if (baseMicro < minInfo.minBaseMicro) {
+    return { ok: false, error: minimumErrorText(minInfo), displayCode };
+  }
+
+  const rateMicro = Math.round(entryPrice * 1_000_000);
+  if (!(rateMicro > 0)) {
+    return {
+      ok: false,
+      error: 'Cours indisponible, réessayez dans un instant.',
+      displayCode,
+    };
+  }
+
+  // Mirror the server's minimum order value check strictly (quote leg in MGA).
+  const quoteRateMga = quote === 'MGA' ? 1 : quotes[quote]?.rateMga ?? 0;
+  let estimatedMga: number;
+  if (marginMode) {
+    // Margin check: the margin itself must meet the minimum order value,
+    // and the notional exposure must meet it too.
+    estimatedMga = stakeQuote * quoteRateMga;
+    if (estimatedMga + 1e-6 < minInfo.minTotalMga) {
+      return { ok: false, error: minimumErrorText(minInfo), displayCode };
+    }
+    if (estimatedMga * leverageFactor + 1e-6 < minInfo.minTotalMga) {
+      return { ok: false, error: minimumErrorText(minInfo), displayCode };
+    }
+  } else {
+    let quoteUnits = (baseMicro * rateMicro) / 1_000_000 / 1_000_000;
+    if (quote === 'MGA') quoteUnits = Math.ceil(quoteUnits);
+    estimatedMga = quote === 'MGA' ? quoteUnits : quoteUnits * quoteRateMga;
+    if (estimatedMga + 1e-6 < minInfo.minTotalMga) {
+      return { ok: false, error: minimumErrorText(minInfo), displayCode };
+    }
+  }
+
+  return {
+    ok: true,
+    stakeValue,
+    baseAmount,
+    estimatedMga: Math.ceil(estimatedMga),
+    displayCode,
+  };
+}
+
+/**
+ * Pick the duration used for the trade: honor the user's configured horizon
+ * when it is allowed for the resolved strategy, otherwise fall back to the
+ * AI recommendation (if allowed) or the first admin-approved duration.
+ */
+function pickBotDuration(
+  preferred: number,
+  allowed: number[],
+  recommended: number | null,
+  strategy: TradeStrategy,
+): number {
+  if (strategy === 'margin') {
+    const positive = allowed.filter((sec) => sec > 0);
+    if (positive.length === 0) return 0;
+    if (preferred > 0 && positive.includes(preferred)) return preferred;
+    if (recommended !== null && recommended > 0 && positive.includes(recommended)) {
+      return recommended;
+    }
+    return positive[0];
+  }
+  if (allowed.length === 0) return preferred;
+  if (preferred > 0 && allowed.includes(preferred)) return preferred;
+  if (preferred === 0) return 0;
+  if (recommended === 0) return 0;
+  if (recommended !== null && recommended > 0 && allowed.includes(recommended)) {
+    return recommended;
+  }
+  return allowed[0] ?? preferred;
+}
+
+const BotContext = createContext<BotContextValue | null>(null);
+
+function newId(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function makeLog(kind: BotLogKind, text: string): BotLog {
+  return { id: newId(), at: Date.now(), kind, text };
+}
+
+function appendLog(logs: BotLog[], entry: BotLog): BotLog[] {
+  return [entry, ...logs].slice(0, 30);
+}
+
+export function BotProvider({ children }: { children: ReactNode }) {
+  const { t, tf, language } = useLanguage();
+  const { quotes, walletCurrency, pairBase, pairQuote } = useMarket();
+  const { pushToast } = useNotifications();
+
+  const [hydrated, setHydrated] = useState(false);
+  const [site, setSite] = useState<SiteSettings | null>(null);
+  const [siteLoaded, setSiteLoaded] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [nextRunAt, setNextRunAt] = useState<number | null>(null);
+  const [bot, setBot] = useState<BotState>(() => ({
+    active: false,
+    base: pairBase,
+    quote: pairQuote,
+    horizonSec: DEFAULT_POSITION_DURATIONS[0],
+    strategy: 'auto',
+    stake: String(DEFAULT_MIN_TRADE_MGA),
+    threshold: 70,
+    maxTrades: 20,
+    tradesCount: 0,
+    logs: [],
+    lastSignal: null,
+    status: '',
+    lastRunAt: null,
+  }));
+
+  const refreshSite = useCallback(async (): Promise<SiteSettings | null> => {
+    try {
+      const response = await fetch(`${API_BASE_PATH}/api/site`, { cache: 'no-store' });
+      if (!response.ok) return null;
+      const data = (await response.json()) as { site?: SiteSettings };
+      if (data.site && typeof data.site === 'object') {
+        setSite(data.site);
+        setSiteLoaded(true);
+        return data.site;
+      }
+    } catch {
+      // Keep last known settings on transient network error.
+    } finally {
+      setSiteLoaded(true);
+    }
+    return null;
+  }, []);
+
+  useEffect(() => {
+    void refreshSite();
+    const onSiteChanged = () => void refreshSite();
+    const onFocus = () => void refreshSite();
+    window.addEventListener('arx-site-changed', onSiteChanged);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('arx-site-changed', onSiteChanged);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [refreshSite]);
+
+  useEffect(() => {
+    let loaded: Partial<BotState> | null = null;
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) loaded = JSON.parse(raw) as Partial<BotState>;
+    } catch {
+      loaded = null;
+    }
+    if (loaded && typeof loaded === 'object') {
+      setBot((prev) => {
+        const nextBase = isAnyCurrency(loaded?.base) ? (loaded!.base as AnyCurrency) : prev.base;
+        let nextQuote = isAnyCurrency(loaded?.quote) ? (loaded!.quote as AnyCurrency) : prev.quote;
+        if (nextBase === nextQuote) {
+          nextQuote = nextBase === 'USD' ? 'MGA' : 'USD';
+        }
+        return {
+          ...prev,
+          active: loaded?.active === true,
+          base: nextBase,
+          quote: nextQuote,
+          horizonSec:
+            typeof loaded?.horizonSec === 'number' &&
+            Number.isSafeInteger(loaded.horizonSec) &&
+            loaded.horizonSec > 0
+              ? loaded.horizonSec
+              : prev.horizonSec,
+          strategy:
+            loaded?.strategy === 'auto' ||
+            loaded?.strategy === 'spot' ||
+            loaded?.strategy === 'margin'
+              ? loaded.strategy
+              : prev.strategy,
+          stake: typeof loaded?.stake === 'string' ? loaded.stake : prev.stake,
+          threshold: THRESHOLDS.includes(Number(loaded?.threshold))
+            ? Number(loaded?.threshold)
+            : prev.threshold,
+          maxTrades: MAX_TRADES.includes(Number(loaded?.maxTrades))
+            ? Number(loaded?.maxTrades)
+            : prev.maxTrades,
+          tradesCount:
+            typeof loaded?.tradesCount === 'number' && Number.isFinite(loaded.tradesCount)
+              ? Math.max(0, Math.floor(loaded.tradesCount))
+              : 0,
+          logs: Array.isArray(loaded?.logs)
+            ? (loaded!.logs as BotLog[])
+                .filter(
+                  (log) =>
+                    log &&
+                    typeof log === 'object' &&
+                    typeof log.text === 'string' &&
+                    typeof log.at === 'number' &&
+                    (log.kind === 'trade' || log.kind === 'info' || log.kind === 'error'),
+                )
+                .slice(0, 30)
+            : [],
+          lastSignal:
+            loaded?.lastSignal && typeof loaded.lastSignal === 'object'
+              ? (loaded.lastSignal as BotLastSignal)
+              : null,
+          status: typeof loaded?.status === 'string' ? loaded.status : '',
+          lastRunAt: typeof loaded?.lastRunAt === 'number' ? loaded.lastRunAt : null,
+        };
+      });
+    }
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ ...bot, logs: bot.logs.slice(0, 20) }),
+      );
+    } catch {
+      // Persistence is best-effort.
+    }
+  }, [bot, hydrated]);
+
+  const minInfo = useMemo(
+    () =>
+      computeBotMinimum(
+        site,
+        quotes,
+        bot.base,
+        bot.quote,
+        walletCurrency,
+        bot.strategy,
+        2,
+      ),
+    [site, quotes, bot.base, bot.quote, walletCurrency, bot.strategy],
+  );
+
+  const stakeValidation = useMemo(
+    () =>
+      validateBotStake(
+        bot.stake,
+        site,
+        quotes,
+        bot.base,
+        bot.quote,
+        walletCurrency,
+        bot.horizonSec,
+        bot.strategy,
+        2,
+      ),
+    [
+      bot.stake,
+      site,
+      quotes,
+      bot.base,
+      bot.quote,
+      walletCurrency,
+      bot.horizonSec,
+      bot.strategy,
+    ],
+  );
+
+  const ctxRef = useRef({ bot, quotes, walletCurrency, language, site });
+  ctxRef.current = { bot, quotes, walletCurrency, language, site };
+
+  const updateConfig = useCallback((patch: BotPatch) => {
+    setBot((prev) => {
+      const next = { ...prev, ...patch };
+      if (next.base === next.quote) {
+        if (patch.base !== undefined && patch.quote === undefined) {
+          next.quote = prev.base;
+        } else if (patch.quote !== undefined && patch.base === undefined) {
+          next.base = prev.quote;
+        } else {
+          next.quote = next.base === 'USD' ? 'MGA' : 'USD';
+        }
+      }
+      return next;
+    });
+  }, []);
+
+  const start = useCallback(async (): Promise<boolean> => {
+    const current = ctxRef.current.bot;
+    if (current.active) return true;
+
+    const freshSite = (await refreshSite()) ?? ctxRef.current.site;
+    if (!freshSite) {
+      const message = 'Impossible de vérifier le prix minimum administrateur. Réessayez.';
+      setBot((prev) => ({
+        ...prev,
+        logs: appendLog(prev.logs, makeLog('error', message)),
+      }));
+      return false;
+    }
+
+    const latest = ctxRef.current.bot;
+    const validation = validateBotStake(
+      latest.stake,
+      freshSite,
+      ctxRef.current.quotes,
+      latest.base,
+      latest.quote,
+      ctxRef.current.walletCurrency,
+      latest.horizonSec,
+      latest.strategy,
+      2,
+    );
+    if (!validation.ok) {
+      setBot((prev) => ({
+        ...prev,
+        logs: appendLog(prev.logs, makeLog('error', validation.error)),
+      }));
+      return false;
+    }
+
+    const strategyLabel =
+      latest.strategy === 'margin'
+        ? `${t('strategyMargin')} ${t('positionLong')}/${t('positionShort')}`
+        : latest.strategy === 'spot'
+          ? t('strategySpot')
+          : t('strategyAuto');
+    setBot((prev) => ({
+      ...prev,
+      active: true,
+      tradesCount: prev.tradesCount >= prev.maxTrades ? 0 : prev.tradesCount,
+      status: t('botStatusAnalyzing'),
+      lastRunAt: null,
+      logs: appendLog(
+        prev.logs,
+        makeLog(
+          'info',
+          tf('botLogStarted', {
+            pair: `${prev.base}/${prev.quote}`,
+            strategy: strategyLabel,
+            duration: durationShortLabel(prev.horizonSec, ctxRef.current.language),
+            threshold: prev.threshold,
+          }),
+        ),
+      ),
+    }));
+    return true;
+  }, [refreshSite, t, tf]);
+
+  const stop = useCallback(() => {
+    if (!ctxRef.current.bot.active) return;
+    setBot((prev) => ({
+      ...prev,
+      active: false,
+      status: '',
+      logs: appendLog(prev.logs, makeLog('info', t('botLogStopped'))),
+    }));
+  }, [t]);
+
+  const resetSession = useCallback(() => {
+    setBot((prev) => ({
+      ...prev,
+      active: false,
+      tradesCount: 0,
+      logs: [],
+      lastSignal: null,
+      status: '',
+      lastRunAt: null,
+    }));
+  }, []);
+
+  const clearLogs = useCallback(() => {
+    setBot((prev) => ({ ...prev, logs: [] }));
+  }, []);
+
+  const busyRef = useRef(false);
+
+  const tick = useCallback(async () => {
+    if (busyRef.current) return;
+    const { bot: cfg, quotes: liveQuotes, walletCurrency: walletCode, language: lang } =
+      ctxRef.current;
+    if (!cfg.active) return;
+    busyRef.current = true;
+    setAnalyzing(true);
+    setNextRunAt(Date.now() + BOT_INTERVAL_MS);
+    setBot((prev) => (prev.active ? { ...prev, status: t('botStatusAnalyzing') } : prev));
+    try {
+      // Strictly re-check the latest admin minimums before analyzing.
+      const preSite = (await refreshSite()) ?? ctxRef.current.site;
+      if (!ctxRef.current.bot.active) return;
+      if (!preSite) {
+        throw new Error('Impossible de vérifier le prix minimum administrateur.');
+      }
+      const preCheck = validateBotStake(
+        cfg.stake,
+        preSite,
+        liveQuotes,
+        cfg.base,
+        cfg.quote,
+        walletCode,
+        cfg.horizonSec,
+        cfg.strategy,
+        2,
+      );
+      if (!preCheck.ok) {
+        throw new Error(preCheck.error);
+      }
+
+      const response = await fetch(`${API_BASE_PATH}/api/ai/predict`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          base: cfg.base,
+          quote: cfg.quote,
+          horizonSec: cfg.horizonSec,
+          strategy: cfg.strategy === 'auto' ? undefined : cfg.strategy,
+          language: lang,
+        }),
+        cache: 'no-store',
+      });
+      const raw = await response.text();
+      type PredictionPayload = {
+        prediction?: {
+          direction: 'up' | 'down' | 'neutral';
+          confidence: number;
+          action: 'buy' | 'sell' | 'wait';
+          predictedChangePct: number;
+          price: number;
+          strategy?: 'spot' | 'margin';
+          recommendedDurationSec?: number | null;
+          recommendedLeverage?: number | null;
+        };
+        error?: string;
+      };
+      let data: PredictionPayload | null = null;
+      try {
+        data = JSON.parse(raw) as PredictionPayload;
+      } catch {
+        data = null;
+      }
+
+      if (response.status === 402) {
+        setBot((prev) => ({
+          ...prev,
+          active: false,
+          status: '',
+          logs: appendLog(prev.logs, makeLog('error', t('botLogNoAccess'))),
+        }));
+        return;
+      }
+      if (response.status === 429) {
+        setBot((prev) => ({ ...prev, status: t('botLogRateLimited') }));
+        return;
+      }
+      if (!response.ok || !data?.prediction) {
+        throw new Error(data?.error ?? `HTTP ${response.status}`);
+      }
+      if (!ctxRef.current.bot.active) return;
+      const pred = data.prediction;
+
+      // Resolve the trade plan: Spot or Margin (Long on buy, Short on sell).
+      const maxLeverage = Math.max(1, Math.floor(preSite.maxLeverage));
+      let resolvedStrategy: TradeStrategy =
+        cfg.strategy === 'margin'
+          ? 'margin'
+          : cfg.strategy === 'spot'
+            ? 'spot'
+            : pred.strategy === 'margin'
+              ? 'margin'
+              : 'spot';
+      if (resolvedStrategy === 'margin' && maxLeverage < 2) {
+        if (cfg.strategy === 'margin') {
+          throw new Error(t('botMarginDisabled'));
+        }
+        resolvedStrategy = 'spot';
+      }
+      // Auto mode: the bot cannot execute a Spot sell, so promote an
+      // actionable bearish signal to a Margin Short when leverage is available.
+      if (
+        cfg.strategy === 'auto' &&
+        resolvedStrategy === 'spot' &&
+        pred.action === 'sell' &&
+        maxLeverage >= 2
+      ) {
+        resolvedStrategy = 'margin';
+      }
+      const tradeSide: 'buy' | 'sell' = pred.action === 'sell' ? 'sell' : 'buy';
+      const resolvedLeverage =
+        resolvedStrategy === 'margin'
+          ? Math.min(
+              Math.max(2, maxLeverage),
+              Math.max(
+                2,
+                Math.round(
+                  Number(pred.recommendedLeverage) >= 2 ? Number(pred.recommendedLeverage) : 2,
+                ),
+              ),
+            )
+          : null;
+      const allowedDurations =
+        resolvedStrategy === 'margin'
+          ? preSite.marginDurations.filter((sec) => sec > 0)
+          : preSite.positionDurations;
+      const recommendedDuration =
+        typeof pred.recommendedDurationSec === 'number' &&
+        Number.isFinite(pred.recommendedDurationSec)
+          ? Math.round(pred.recommendedDurationSec)
+          : null;
+      const resolvedDuration = pickBotDuration(
+        cfg.horizonSec,
+        allowedDurations,
+        recommendedDuration,
+        resolvedStrategy,
+      );
+      if (resolvedStrategy === 'margin' && resolvedDuration <= 0) {
+        throw new Error(t('botNoMarginDuration'));
+      }
+
+      const actionable =
+        (pred.action === 'buy' || pred.action === 'sell') &&
+        pred.confidence >= cfg.threshold &&
+        // Spot can only buy: a bearish Spot signal is skipped (no shorting in Spot).
+        (resolvedStrategy === 'margin' || pred.action === 'buy');
+      const lastSignal: BotLastSignal = {
+        at: Date.now(),
+        direction: pred.direction,
+        confidence: pred.confidence,
+        action: pred.action,
+        predictedChangePct: pred.predictedChangePct,
+        price: pred.price,
+        strategy: resolvedStrategy,
+        leverage: resolvedLeverage,
+        durationSec: resolvedDuration,
+      };
+      setBot((prev) => ({ ...prev, lastSignal, lastRunAt: Date.now() }));
+
+      if (!actionable) {
+        const directionLabel =
+          pred.direction === 'up'
+            ? t('aiDirectionUp')
+            : pred.direction === 'down'
+              ? t('aiDirectionDown')
+              : t('aiDirectionNeutral');
+        setBot((prev) => ({
+          ...prev,
+          status: tf('botStatusWaitingSignal', {
+            direction: directionLabel,
+            confidence: pred.confidence,
+          }),
+        }));
+        return;
+      }
+
+      // Re-fetch site settings right before placing the trade so even an admin
+      // change made during AI analysis is strictly respected.
+      const tradeSite = (await refreshSite()) ?? preSite;
+      const latestQuotes = ctxRef.current.quotes;
+      const latestWallet = ctxRef.current.walletCurrency;
+      const latestCfg = ctxRef.current.bot;
+      if (!latestCfg.active) return;
+
+      // Re-resolve strategy constraints if the admin changed leverage/settings mid-analysis.
+      if (resolvedStrategy === 'margin' && Math.max(1, Math.floor(tradeSite.maxLeverage)) < 2) {
+        throw new Error(t('botMarginDisabled'));
+      }
+      const finalLeverage =
+        resolvedStrategy === 'margin'
+          ? Math.min(
+              Math.max(2, Math.floor(tradeSite.maxLeverage)),
+              resolvedLeverage ?? 2,
+            )
+          : 1;
+      const finalAllowedDurations =
+        resolvedStrategy === 'margin'
+          ? tradeSite.marginDurations.filter((sec) => sec > 0)
+          : tradeSite.positionDurations;
+      let finalDuration = resolvedDuration;
+      if (finalDuration > 0 && finalAllowedDurations.length > 0 && !finalAllowedDurations.includes(finalDuration)) {
+        finalDuration = finalAllowedDurations[0] ?? 0;
+      }
+      if (resolvedStrategy === 'margin' && finalDuration <= 0) {
+        throw new Error(t('botNoMarginDuration'));
+      }
+
+      const finalCheck = validateBotStake(
+        latestCfg.stake,
+        tradeSite,
+        latestQuotes,
+        latestCfg.base,
+        latestCfg.quote,
+        latestWallet,
+        finalDuration,
+        resolvedStrategy,
+        finalLeverage,
+        tradeSide,
+      );
+      if (!finalCheck.ok) {
+        throw new Error(finalCheck.error);
+      }
+
+      const tradeResponse = await fetch(`${API_BASE_PATH}/api/trade`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          base: latestCfg.base,
+          quote: latestCfg.quote,
+          side: tradeSide,
+          strategy: resolvedStrategy,
+          amount: finalCheck.baseAmount,
+          durationSec: finalDuration,
+          ...(resolvedStrategy === 'margin' ? { leverage: finalLeverage } : {}),
+        }),
+        cache: 'no-store',
+      });
+      const tradeRaw = await tradeResponse.text();
+      let tradeData: { error?: string } | null = null;
+      try {
+        tradeData = JSON.parse(tradeRaw) as { error?: string };
+      } catch {
+        tradeData = null;
+      }
+      if (!tradeResponse.ok) {
+        throw new Error(tradeData?.error ?? `HTTP ${tradeResponse.status}`);
+      }
+
+      const sideLabel = tradeSide === 'sell' ? t('aiActionSell') : t('aiActionBuy');
+      const strategyLabel =
+        resolvedStrategy === 'margin'
+          ? `${t('strategyMargin')} ${tradeSide === 'sell' ? t('positionShort') : t('positionLong')}`
+          : t('strategySpot');
+      const leverageLabel = resolvedStrategy === 'margin' ? ` ${finalLeverage}x` : '';
+      const durationLabel =
+        finalDuration > 0 ? durationShortLabel(finalDuration, lang) : t('durationNone');
+      const tradeText = tf('botLogTrade', {
+        pair: `${latestCfg.base}/${latestCfg.quote}`,
+        side: sideLabel,
+        strategy: strategyLabel,
+        leverage: leverageLabel,
+        stake: finalCheck.stakeValue,
+        currency: finalCheck.displayCode,
+        duration: durationLabel,
+        confidence: pred.confidence,
+      });
+      const nextCount = ctxRef.current.bot.tradesCount + 1;
+      const reachedMax = nextCount >= latestCfg.maxTrades;
+      setBot((prev) => ({
+        ...prev,
+        lastSignal,
+        lastRunAt: Date.now(),
+        tradesCount: nextCount,
+        active: reachedMax ? false : prev.active,
+        status: reachedMax ? '' : t('botStatusWaiting'),
+        logs: appendLog(
+          reachedMax
+            ? appendLog(prev.logs, makeLog('trade', tradeText))
+            : prev.logs,
+          reachedMax
+            ? makeLog('info', tf('botLogMaxTrades', { max: latestCfg.maxTrades }))
+            : makeLog('trade', tradeText),
+        ),
+      }));
+      pushToast({
+        variant: 'success',
+        title: t('botTitle'),
+        body: tradeText,
+      });
+      window.dispatchEvent(new CustomEvent('arx-notifications-refresh'));
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Erreur';
+      setBot((prev) => ({
+        ...prev,
+        active: false,
+        status: '',
+        logs: appendLog(prev.logs, makeLog('error', tf('botLogError', { message }))),
+      }));
+      pushToast({
+        variant: 'error',
+        title: t('botTitle'),
+        body: message,
+      });
+    } finally {
+      busyRef.current = false;
+      setAnalyzing(false);
+    }
+  }, [pushToast, refreshSite, t, tf]);
+
+  const tickRef = useRef(tick);
+  tickRef.current = tick;
+
+  useEffect(() => {
+    if (!hydrated || !bot.active) {
+      setNextRunAt(null);
+      return;
+    }
+    setNextRunAt(Date.now() + BOT_INTERVAL_MS);
+    void tickRef.current();
+    const id = window.setInterval(() => {
+      setNextRunAt(Date.now() + BOT_INTERVAL_MS);
+      void tickRef.current();
+    }, BOT_INTERVAL_MS);
+    return () => window.clearInterval(id);
+  }, [hydrated, bot.active]);
+
+  // If the admin disables trading, disables the pair, or raises the minimum
+  // while the bot is active, stop it immediately and inform the user.
+  useEffect(() => {
+    if (!hydrated || !siteLoaded || !site || !bot.active) return;
+    if (minInfo.tradingDisabled || minInfo.pairDisabled || !stakeValidation.ok) {
+      const reason = stakeValidation.ok
+        ? minInfo.tradingDisabled
+          ? 'Le trading est temporairement suspendu par l’administrateur.'
+          : `La paire ${bot.base}/${bot.quote} est désactivée par l’administrateur.`
+        : stakeValidation.error;
+      setBot((prev) => ({
+        ...prev,
+        active: false,
+        status: '',
+        logs: appendLog(prev.logs, makeLog('error', `Bot arrêté : ${reason}`)),
+      }));
+      pushToast({
+        variant: 'error',
+        title: t('botTitle'),
+        body: reason,
+      });
+    }
+  }, [
+    hydrated,
+    siteLoaded,
+    site,
+    bot.active,
+    bot.base,
+    bot.quote,
+    minInfo.tradingDisabled,
+    minInfo.pairDisabled,
+    stakeValidation,
+    pushToast,
+    t,
+  ]);
+
+  return (
+    <BotContext.Provider
+      value={{
+        bot,
+        hydrated,
+        site,
+        siteLoaded,
+        analyzing,
+        nextRunAt,
+        minInfo,
+        stakeValidation,
+        refreshSite,
+        updateConfig,
+        start,
+        stop,
+        resetSession,
+        clearLogs,
+      }}
+    >
+      {children}
+    </BotContext.Provider>
+  );
+}
+
+export function useBot() {
+  const ctx = useContext(BotContext);
+  if (!ctx) throw new Error('useBot must be used within BotProvider');
+  return ctx;
+}
