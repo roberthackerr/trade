@@ -179,7 +179,7 @@ export function computeBotMinimum(
   const pairDisabled = isPairDisabled(site, base, quote);
   const tradingDisabled = site?.tradingEnabled === false;
   const isMargin = strategy === 'margin';
-  const maxLeverage = Math.max(2, Math.floor(site?.maxLeverage ?? 2));
+  const maxLeverage = Math.max(1, Math.floor(site?.maxLeverage ?? 1));
   const leverageFactor = isMargin
     ? Math.min(maxLeverage, Math.max(2, Math.floor(leverage) || 2))
     : 1;

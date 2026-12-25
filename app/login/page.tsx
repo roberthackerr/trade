@@ -2,7 +2,7 @@
 
 export const dynamic = 'force-dynamic';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { API_BASE_PATH } from '../lib/fx';
 import BrandLogo, { BrandWordmark } from '../components/BrandLogo';
@@ -26,6 +26,14 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [nextPath, setNextPath] = useState('/wallet');
+
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get('next');
+    if (requested && requested.startsWith('/') && !requested.startsWith('//')) {
+      setNextPath(requested);
+    }
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -35,7 +43,7 @@ export default function LoginPage() {
       const response = await fetch(`${API_BASE_PATH}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
       });
       await readResponse(response);
       const params = new URLSearchParams(window.location.search);
@@ -125,7 +133,10 @@ export default function LoginPage() {
 
           <p className="mt-4 text-center text-[13px] text-[color:var(--text-secondary)]">
             {t('authNoAccount')}{' '}
-            <a href="/register" className="font-semibold text-[color:var(--accent)] hover:underline">
+            <a
+              href={nextPath !== '/wallet' ? `/register?next=${encodeURIComponent(nextPath)}` : '/register'}
+              className="font-semibold text-[color:var(--accent)] hover:underline"
+            >
               {t('signUp')}
             </a>
           </p>

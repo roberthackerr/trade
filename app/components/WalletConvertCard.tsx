@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useMarket } from '../contexts/MarketContext';
 import { API_BASE_PATH, CORRIDORS, CRYPTO_ASSETS, formatNumber } from '../lib/fx';
-import { WALLET_CURRENCIES, currencyMeta, type AnyCurrency } from '../lib/pairs';
+import { WALLET_CURRENCIES, currencyMeta, pairRate, type AnyCurrency } from '../lib/pairs';
 
 const DESTINATION_CURRENCIES: AnyCurrency[] = [
   'MGA',
@@ -32,7 +32,7 @@ function fmtAmount(code: AnyCurrency, value: number, language: 'mg' | 'fr' | 'en
  */
 export default function WalletConvertCard() {
   const { t, tf, language } = useLanguage();
-  const { walletCurrency, setWalletCurrency } = useMarket();
+  const { walletCurrency, setWalletCurrency, quotes } = useMarket();
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [balances, setBalances] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
@@ -122,6 +122,16 @@ export default function WalletConvertCard() {
     const v = Number(amount.replace(',', '.').replace(/[^\s\d.]/g, ''));
     return Number.isFinite(v) && v > 0 ? v : 0;
   }, [amount]);
+
+  // Estimated received amount at the live SELL (bid) rate — the same rate the
+  // server executes with — for the typed amount (or the full balance).
+  const estimatedReceived = useMemo(() => {
+    const amt = parsedAmount > 0 ? parsedAmount : available;
+    if (amt <= 0 || fromCurrency === toCurrency) return null;
+    const pair = pairRate(quotes, fromCurrency, toCurrency);
+    if (!pair || !(pair.bid > 0)) return null;
+    return { amount: amt * pair.bid, rate: pair.bid };
+  }, [parsedAmount, available, fromCurrency, toCurrency, quotes]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -285,6 +295,18 @@ export default function WalletConvertCard() {
             </button>
           </div>
         </label>
+
+        {estimatedReceived && (
+          <p className="num flex items-baseline justify-between gap-2 text-[11.5px] text-[color:var(--text-muted)]">
+            <span>{t('convertEstimated')}</span>
+            <span className="font-mono font-bold text-[color:var(--text-primary)]">
+              ≈ {fmtAmount(toCurrency, estimatedReceived.amount, language)} {toCurrency}
+              <span className="ml-2 font-normal text-[color:var(--text-muted)]">
+                1 {fromCurrency} = {fmtAmount(toCurrency, estimatedReceived.rate, language)} {toCurrency}
+              </span>
+            </span>
+          </p>
+        )}
 
         {error && (
           <p

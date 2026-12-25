@@ -2,6 +2,7 @@
 
 export const dynamic = 'force-dynamic';
 
+import GuideSection from '../components/GuideSection';
 import HelpSection from '../components/HelpSection';
 import HowItWorks from '../components/HowItWorks';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -108,6 +109,7 @@ export default function LearnPage() {
       </section>
 
       <HowItWorks />
+      <GuideSection />
       <HelpSection />
     </main>
   );

@@ -50,12 +50,34 @@ export default function RegisterPage() {
   const { t, language } = useLanguage();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [name, setName] = useState('');
   const [countryCode, setCountryCode] = useState('MG');
   const [walletCurrency, setWalletCurrency] = useState<AnyCurrency>('MGA');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [nextPath, setNextPath] = useState('/wallet');
+
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get('next');
+    if (requested && requested.startsWith('/') && !requested.startsWith('//')) {
+      setNextPath(requested);
+    }
+  }, []);
+
+  const STRENGTH_KEYS = ['authStrength1', 'authStrength2', 'authStrength3', 'authStrength4'] as const;
+  const STRENGTH_COLORS = ['#f43f5e', '#f59e0b', '#38bdf8', '#10b981'];
+  const passwordStrength = (() => {
+    if (!password) return 0;
+    let score = 0;
+    if (password.length >= 10) score += 1;
+    if (password.length >= 14) score += 1;
+    const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((re) => re.test(password)).length;
+    if (classes >= 3) score += 1;
+    if (password.length >= 20 || (password.length >= 12 && classes === 4)) score += 1;
+    return Math.min(4, Math.max(1, score));
+  })();
 
   useEffect(() => {
     try {
@@ -74,13 +96,31 @@ export default function RegisterPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const cleanName = name.trim();
+    const cleanEmail = email.trim().toLowerCase();
+    if (cleanName.length < 2 || cleanName.length > 80) {
+      setError(t('authNameInvalid'));
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanEmail.length > 254) {
+      setError(t('authEmailInvalid'));
+      return;
+    }
+    if (password.length < 10) {
+      setError(t('authPasswordShort'));
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError(t('authPasswordMismatch'));
+      return;
+    }
     setBusy(true);
     setError('');
     try {
       const response = await fetch(`${API_BASE_PATH}/api/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password, country: countryCode, walletCurrency }),
+        body: JSON.stringify({ name: cleanName, email: cleanEmail, password, country: countryCode, walletCurrency }),
       });
       await readResponse(response);
       try {
@@ -164,6 +204,41 @@ export default function RegisterPage() {
               <span className="mt-1 block text-[11px] text-[color:var(--text-muted)]">
                 {t('authPasswordHint')}
               </span>
+              {password && (
+                <span className="mt-1.5 flex items-center gap-2" aria-live="polite">
+                  <span className="flex gap-1">
+                    {[1, 2, 3, 4].map((i) => (
+                      <span
+                        key={i}
+                        className="h-1.5 w-8 rounded-full transition-colors"
+                        style={{
+                          background:
+                            i <= passwordStrength
+                              ? STRENGTH_COLORS[passwordStrength - 1]
+                              : 'var(--bg-hover)',
+                        }}
+                      />
+                    ))}
+                  </span>
+                  <span className="text-[11px] font-semibold text-[color:var(--text-secondary)]">
+                    {t('authStrength')} · {t(STRENGTH_KEYS[passwordStrength - 1])}
+                  </span>
+                </span>
+              )}
+            </div>
+
+            <div>
+              <label className="field-label">{t('authConfirmPassword')}</label>
+              <input
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                required
+                minLength={10}
+                maxLength={200}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="field"
+              />
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
@@ -223,7 +298,10 @@ export default function RegisterPage() {
 
           <p className="mt-4 text-center text-[13px] text-[color:var(--text-secondary)]">
             {t('authHasAccount')}{' '}
-            <a href="/login" className="font-semibold text-[color:var(--accent)] hover:underline">
+            <a
+              href={nextPath !== '/wallet' ? `/login?next=${encodeURIComponent(nextPath)}` : '/login'}
+              className="font-semibold text-[color:var(--accent)] hover:underline"
+            >
               {t('signIn')}
             </a>
           </p>

@@ -323,6 +323,32 @@ const translations: Record<Language, Record<string, string>> = {
     faq5q: 'Antoka ve ny volako?',
     faq5a:
       'Voatahiry tsara ny tenimiafina, voaro ny session, ary ny asa Mobile Money tsirairay dia hamarinin’ny mpitantana alohan’ny fanekena.',
+    guideTitle: 'Torolalana feno',
+    guideSub: 'Zavatra rehetra ilaina hampiasana ny ARX amim-pahatokisana.',
+    guideS1Title: 'Kaonty sy poketra',
+    guideS1Body:
+      'Mamorona kaonty misy tenimiafina litera 10 farafahakeliny, fidio ny firenenao: ny vola ao amin’ny poketra dia mifanaraka ho azy (azo ovaina taty aoriana). Ny saldo lehibe dia tantanana amin’ny Ariary (MGA); ny vola sy crypto hafa dia miseho ho fananana ao amin’ny poketra.',
+    guideS2Title: 'Fampidirana sy famoahana',
+    guideS2Body:
+      'Ny fampidirana sy famoahana Mobile Money dia hamarinin’ny mpandraharaha tsirairay alohan’ny famindrana; mety hisy saram-pamoahana (tahan’ny mpitantana). Ny fampidirana crypto dia azo antoka aorian’ny fanamafisana ny tambajotra. Ny vola farany ambany aseho ao amin’ny poketra dia ny napetraky ny mpitantana.',
+    guideS3Title: 'Varotra Spot (1x)',
+    guideS3Body:
+      'Amin’ny Spot, mividy amin’ny vola ianao tsy misy levier: mandoa ny vidiny ask ianao ary mitahiry ny fananana malalaka (tsy misy fetra) na mandritra ny fotoana voafetra voafidy amin’ireo azo atao. Mivarotra amin’ny vidiny bid ianao. Ny toerana misy fetra dia mihidy ho azy amin’ny fahataperany.',
+    guideS4Title: 'Margin Long sy Short',
+    guideS4Body:
+      'Amin’ny Margin, manakana antoka ianao ary manokatra exposure = antoka × levier (2x hatramin’ny fetra ambony indrindra). Long = fividianana miakatra, Short = fivarotana midina tsy mitahiry ilay fananana. Ny faharetana dia voafetra foana ary levonina ho azy ny toerana raha very 90% ny antoka. Ny famerenana dia atao amin’ny vola fandoavana.',
+    guideS5Title: 'Bot ara-barotra',
+    guideS5Body:
+      'Manaraka ny IA amin’ilay tsiroaroa voafidy ny bot: paikady Auto (ny IA no manapa-kevitra), Spot terena (fividianana ihany) na Margin terena (Long sy Short). Ny vola ampidirina dia ny fahefana mividy amin’ny Spot ary ny antoka voahidy amin’ny Margin. Mividy/mivarotra izy rehefa tonga amin’ny fetranao ny fahatokisana, manaja ny faharetana, ny farany ambany ary ny tsiroaroa mavitrika apetraky ny mpitantana, ary mijanona ho azy raha miova ireo fitsipika ireo.',
+    guideS6Title: 'IA Master',
+    guideS6Body:
+      'Ny IA dia mamakafaka ilay tsiroaroa amin’ny fotoana voafidy ary manoro toro-lalana, paikady (Spot na Margin), faharetana ary levier. Ny « Ampiharo » dia mameno mialoha ny takelaka ara-barotra ary manasongadina ny bokotra mifanaraka — tsy misy baiko tanterahina ho azy mihitsy: ianao foana no manamarina. Ny bot kosa dia afaka manatanteraka ho azy araka ny fandaharanao.',
+    guideS7Title: 'Fanovana sy tahan',
+    guideS7Body:
+      'Fividianana: mandoa ny vidiny ask ianao, boribory mihoatra ny iray; fivarotana: mahazo ny vidiny bid ianao, boribory miaina ny iray — ny elanelan’ny bid/ask no spread. Ny vola Ariary dia ariary feno foana. Ny mpanova ho an’ny daholobe dia famantarana ihany; ny fanovana ao amin’ny poketra dia tanterahina amin’ny tahan’ny bid/ask amin’izany fotoana izany.',
+    guideS8Title: 'Fiarovana',
+    guideS8Body:
+      'Arovy ny kaontinao: tenimiafina lava sy tokana, aza zaraina amin’iza na iza ny mombamomba anao, hamarino ny adiresin’ny tranokala sy ny antsipiriany alohan’ny fanamarinana rehetra. Raha misy fisalasalana, mifandraisa amin’ny fanohanana ao amin’ny poketra. Ny fahaiza-manao taloha ny IA dia tsy miantoka ny vokatra ho avy.',
 
     /* ---------- wallet ---------- */
     wTitle: 'Poketra Ariary',
@@ -401,6 +427,16 @@ const translations: Record<Language, Record<string, string>> = {
     authEmail: 'Adiresy e-mail',
     authPassword: 'Tenimiafina',
     authPasswordHint: '10 litera farafahakeliny',
+    authConfirmPassword: 'Hamafiso ny tenimiafina',
+    authPasswordMismatch: 'Tsy mitovy ny tenimiafina roa.',
+    authEmailInvalid: 'Adiresy mailaka tsy manan-kery.',
+    authNameInvalid: 'Ny anarana dia tsy maintsy misy litera 2 hatramin’ny 80.',
+    authPasswordShort: 'Ny tenimiafina dia tsy maintsy misy litera 10 farafahakeliny.',
+    authStrength: 'Tanjo',
+    authStrength1: 'Malemy',
+    authStrength2: 'Antonony',
+    authStrength3: 'Tsara',
+    authStrength4: 'Matanjaka',
     authCountry: 'Firenena',
     authCurrency: 'Vola ao amin’ny poketra',
     passwordShow: 'Asehoy',
@@ -692,6 +728,7 @@ const translations: Record<Language, Record<string, string>> = {
     convertSellNote: 'Ny vola azo avy amin’ny fivarotana dia hiverina Ariary avy hatrany.',
     sellSettlesTo: 'Ny vola azo avy amin’ny fivarotana dia hiditra avy hatrany amin’ny devise-nao : {currency}.',
     convertAction: 'Hanova {from} → {to}',
+    convertEstimated: 'Tombanana azo raisina',
     walletCurrencyBadge: 'Devise poketra',
     sellSuspense: 'Manamarina ny vidiny…',
     sellSuspenseExec: 'Manatanteraka ny fivarotana…',
@@ -1015,6 +1052,32 @@ const translations: Record<Language, Record<string, string>> = {
     faq5q: 'Mon argent est-il en sécurité ?',
     faq5a:
       'Les mots de passe sont chiffrés, les sessions protégées, et chaque opération Mobile Money est vérifiée par un administrateur avant validation.',
+    guideTitle: 'Guide complet',
+    guideSub: 'Tout ce qu’il faut savoir pour utiliser ARX en sécurité.',
+    guideS1Title: 'Compte et portefeuille',
+    guideS1Body:
+      'Créez un compte avec un mot de passe d’au moins 10 caractères, choisissez votre pays : la devise de votre portefeuille s’aligne automatiquement (modifiable ensuite). Votre solde principal est tenu en Ariary (MGA) ; les autres devises et cryptos détenues apparaissent comme avoirs dans le portefeuille.',
+    guideS2Title: 'Dépôts et retraits',
+    guideS2Body:
+      'Les dépôts et retraits Mobile Money sont vérifiés un par un par l’opérateur avant crédit ou débit ; des frais de retrait (pourcentage défini par l’administration) peuvent s’appliquer. Les dépôts crypto sont crédités après confirmation du réseau. Les montants minimums affichés dans le portefeuille sont ceux fixés par l’administration.',
+    guideS3Title: 'Trading Spot (1×)',
+    guideS3Body:
+      'En Spot, vous achetez au comptant sans levier : vous payez le prix ask et conservez l’actif librement (sans expiration) ou pour une durée fixe choisie parmi celles autorisées. Vous revendez vos avoirs au prix bid. Les positions à durée fixe sont closes automatiquement à l’échéance.',
+    guideS4Title: 'Margin Long & Short',
+    guideS4Body:
+      'En Margin, vous bloquez une marge et ouvrez une exposition = marge × levier (de 2× jusqu’au maximum défini par l’administration). Long = achat en hausse, Short = vente à découvert en baisse, sans détenir l’actif. La durée est toujours fixe (jamais de conservation libre) et la position est liquidée automatiquement si elle perd 90 % de sa marge. Le règlement se fait dans la devise de cotation.',
+    guideS5Title: 'Bot de trading',
+    guideS5Body:
+      'Le bot suit l’IA sur la paire choisie : stratégie Auto (l’IA décide), Spot forcé (achats uniquement) ou Margin forcé (Long et Short). La mise saisie est le pouvoir d’achat en Spot et la marge bloquée en Margin. Il n’achète ou ne vend que si la confiance atteint votre seuil, respecte les durées, minimums et paires actives définis par l’administration, et s’arrête automatiquement si ces règles changent.',
+    guideS6Title: 'IA Master',
+    guideS6Body:
+      'L’IA analyse la paire sur l’horizon choisi et recommande une direction, une stratégie (Spot ou Margin), une durée et un levier. « Appliquer » pré-remplit le panneau de trading et surligne le bouton correspondant — aucun ordre n’est exécuté automatiquement : vous validez toujours vous-même. Le bot, lui, peut exécuter automatiquement selon vos réglages.',
+    guideS7Title: 'Conversions et taux',
+    guideS7Body:
+      'Achat : vous payez le prix ask, arrondi à l’unité supérieure ; vente : vous recevez le prix bid, arrondi à l’unité inférieure — l’écart bid/ask est le spread. Les montants en Ariary sont toujours des ariary entiers. Le convertisseur public est indicatif ; les conversions du portefeuille sont exécutées au taux bid/ask du moment.',
+    guideS8Title: 'Sécurité',
+    guideS8Body:
+      'Protégez votre compte : mot de passe long et unique, ne partagez jamais vos identifiants, vérifiez l’adresse du site et les détails avant chaque validation. En cas de doute, contactez le support depuis le portefeuille. Les performances passées de l’IA ne garantissent pas les résultats futurs.',
 
     /* ---------- wallet ---------- */
     wTitle: 'Portefeuille Ariary',
@@ -1093,6 +1156,16 @@ const translations: Record<Language, Record<string, string>> = {
     authEmail: 'Adresse e-mail',
     authPassword: 'Mot de passe',
     authPasswordHint: '10 caractères minimum',
+    authConfirmPassword: 'Confirmer le mot de passe',
+    authPasswordMismatch: 'Les mots de passe ne correspondent pas.',
+    authEmailInvalid: 'Adresse e-mail invalide.',
+    authNameInvalid: 'Le nom doit contenir entre 2 et 80 caractères.',
+    authPasswordShort: 'Le mot de passe doit contenir au moins 10 caractères.',
+    authStrength: 'Force',
+    authStrength1: 'Faible',
+    authStrength2: 'Moyen',
+    authStrength3: 'Bon',
+    authStrength4: 'Fort',
     authCountry: 'Pays',
     authCurrency: 'Devise du portefeuille',
     passwordShow: 'Afficher',
@@ -1384,6 +1457,7 @@ const translations: Record<Language, Record<string, string>> = {
     convertSellNote: 'Le produit de la vente reviendra directement en Ariary.',
     sellSettlesTo: 'Le produit de la vente sera crédité automatiquement dans votre devise de portefeuille : {currency}.',
     convertAction: 'Convertir {from} → {to}',
+    convertEstimated: 'Montant estimé reçu',
     walletCurrencyBadge: 'Devise du portefeuille',
     sellSuspense: 'Vérification du cours…',
     sellSuspenseExec: 'Exécution de la vente…',
@@ -1707,6 +1781,32 @@ const translations: Record<Language, Record<string, string>> = {
     faq5q: 'Is my money safe?',
     faq5a:
       'Passwords are hashed, sessions are protected, and every Mobile Money operation is reviewed by an administrator before approval.',
+    guideTitle: 'Complete guide',
+    guideSub: 'Everything you need to use ARX safely.',
+    guideS1Title: 'Account and wallet',
+    guideS1Body:
+      'Create an account with a password of at least 10 characters and choose your country: your wallet currency aligns automatically (changeable later). Your main balance is held in Ariary (MGA); other currencies and cryptos you hold appear as holdings in the wallet.',
+    guideS2Title: 'Deposits and withdrawals',
+    guideS2Body:
+      'Mobile Money deposits and withdrawals are reviewed one by one by the operator before credit or debit; a withdrawal fee (percentage set by the administration) may apply. Crypto deposits are credited after network confirmation. Minimum amounts shown in the wallet are those set by the administration.',
+    guideS3Title: 'Spot trading (1x)',
+    guideS3Body:
+      'In Spot, you buy cash with no leverage: you pay the ask price and keep the asset freely (no expiry) or for a fixed duration chosen from the allowed list. You sell your holdings at the bid price. Fixed-duration positions are closed automatically at expiry.',
+    guideS4Title: 'Margin Long & Short',
+    guideS4Body:
+      'In Margin, you lock margin and open exposure = margin × leverage (from 2x up to the administration maximum). Long = buy on the way up, Short = sell short on the way down without owning the asset. Duration is always fixed (never open-ended) and the position is automatically liquidated if it loses 90% of its margin. Settlement is in the quote currency.',
+    guideS5Title: 'Trading bot',
+    guideS5Body:
+      'The bot follows the AI on the chosen pair: Auto strategy (AI decides), forced Spot (buys only) or forced Margin (Long and Short). Your stake is buying power in Spot and locked margin in Margin. It only buys or sells when confidence reaches your threshold, respects the durations, minimums and active pairs set by the administration, and stops automatically if those rules change.',
+    guideS6Title: 'Master AI',
+    guideS6Body:
+      'The AI analyzes the pair over your chosen horizon and recommends a direction, a strategy (Spot or Margin), a duration and a leverage. “Apply” pre-fills the trading panel and highlights the matching button — no order is executed automatically: you always validate yourself. The bot, however, can execute automatically per your settings.',
+    guideS7Title: 'Conversions and rates',
+    guideS7Body:
+      'Buy: you pay the ask price, rounded up to the next unit; sell: you receive the bid price, rounded down — the bid/ask gap is the spread. Ariary amounts are always whole ariary. The public converter is indicative; wallet conversions execute at the live bid/ask rate.',
+    guideS8Title: 'Security',
+    guideS8Body:
+      'Protect your account: long unique password, never share your credentials, check the site address and the details before every validation. If in doubt, contact support from the wallet. Past AI performance does not guarantee future results.',
 
     /* ---------- wallet ---------- */
     wTitle: 'Ariary wallet',
@@ -1785,6 +1885,16 @@ const translations: Record<Language, Record<string, string>> = {
     authEmail: 'Email address',
     authPassword: 'Password',
     authPasswordHint: 'At least 10 characters',
+    authConfirmPassword: 'Confirm password',
+    authPasswordMismatch: 'Passwords do not match.',
+    authEmailInvalid: 'Invalid email address.',
+    authNameInvalid: 'Name must be between 2 and 80 characters.',
+    authPasswordShort: 'Password must be at least 10 characters.',
+    authStrength: 'Strength',
+    authStrength1: 'Weak',
+    authStrength2: 'Fair',
+    authStrength3: 'Good',
+    authStrength4: 'Strong',
     authCountry: 'Country',
     authCurrency: 'Wallet currency',
     passwordShow: 'Show',
@@ -2076,6 +2186,7 @@ const translations: Record<Language, Record<string, string>> = {
     convertSellNote: 'Sale proceeds will be converted straight back to Ariary.',
     sellSettlesTo: 'Sale proceeds will automatically be credited in your wallet currency: {currency}.',
     convertAction: 'Convert {from} → {to}',
+    convertEstimated: 'Estimated amount received',
     walletCurrencyBadge: 'Wallet currency',
     sellSuspense: 'Checking the price…',
     sellSuspenseExec: 'Executing the sell…',

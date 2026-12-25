@@ -496,7 +496,14 @@ export default function InlineTradePanel({
     (parsedShortAmount + 1e-12 < minBaseAmount ||
       (quoteMgaValue > 0 && shortMarginMga + 1e-6 < pairMinMga));
   const sellReceive = parsedSellAmount * bid;
-  const liqPrice = activeLeverage > 1 && ask > 0 ? ask * (1 - 0.9 / activeLeverage) : 0;
+  // Liquidation preview: Longs die when price falls ~90%/leverage below entry,
+  // Shorts when it rises the same fraction above entry.
+  const liqPrice =
+    activeLeverage > 1 && ask > 0
+      ? aiQuickSignal?.action === 'sell'
+        ? ask * (1 + 0.9 / activeLeverage)
+        : ask * (1 - 0.9 / activeLeverage)
+      : 0;
   const isMarginMode = strategy === 'margin' && marginAvailable;
   const marginDurationValid =
     durationSec > 0 && marginDurations.includes(durationSec);

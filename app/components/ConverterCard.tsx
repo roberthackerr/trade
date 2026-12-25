@@ -49,27 +49,34 @@ export default function ConverterCard({
 
   const isForeign = direction === 'foreign';
 
+  const bidRate = quote?.bidMga ?? 0;
+  const askRate = quote?.askMga ?? 0;
+
   const calc = useMemo(() => {
     if (!rate || rate <= 0 || parsed <= 0) {
       return { result: 0, feeMga: 0, appliedRate: 0, ready: false };
     }
+    // Preview at the REAL snapshot bid/ask (same rates the server executes:
+    // selling foreign currency receives the bid, buying it pays the ask),
+    // falling back to the fixed indicative spread only when bid/ask are absent.
     if (isForeign) {
-      const appliedRate = rate * (1 - SPREAD);
+      const appliedRate = bidRate > 0 ? bidRate : rate * (1 - SPREAD);
       return {
         result: parsed * appliedRate,
-        feeMga: parsed * rate * SPREAD,
+        feeMga: Math.max(0, parsed * (rate - appliedRate)),
         appliedRate,
         ready: true,
       };
     }
-    const appliedRate = rate * (1 + SPREAD);
+    const appliedRate = askRate > 0 ? askRate : rate * (1 + SPREAD);
+    const result = parsed / appliedRate;
     return {
-      result: parsed / appliedRate,
-      feeMga: parsed - parsed / (1 + SPREAD),
+      result,
+      feeMga: Math.max(0, parsed - result * rate),
       appliedRate,
       ready: true,
     };
-  }, [rate, parsed, isForeign]);
+  }, [rate, bidRate, askRate, parsed, isForeign]);
 
   const presets = isForeign ? meta.quickAmounts : MGA_PRESETS;
   const resultDecimals = isForeign ? 0 : meta.decimals;
