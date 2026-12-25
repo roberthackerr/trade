@@ -15,6 +15,7 @@ import { useMarket } from './MarketContext';
 import { useNotifications } from './NotificationContext';
 import { API_BASE_PATH, type AssetCode, type PairQuote } from '../lib/fx';
 import {
+  ALL_CATALOG_PAIRS,
   fromMga,
   isAnyCurrency,
   mgaRateOf,
@@ -118,6 +119,11 @@ type BotContextValue = {
   resetSession: () => void;
   clearLogs: () => void;
 };
+
+/** Pairs configured on the site; anything else is treated as non-existent. */
+const CATALOG_PAIR_KEYS = new Set(
+  ALL_CATALOG_PAIRS.map((pr) => pairKey(pr.base, pr.quote)),
+);
 
 const STORAGE_KEY = 'nrbtrade-bot-v1';
 const BOT_INTERVAL_MS = 30_000;
@@ -281,6 +287,13 @@ export function validateBotStake(
     return {
       ok: false,
       error: `La paire ${base}/${quote} est désactivée par l’administrateur.`,
+      displayCode,
+    };
+  }
+  if (!CATALOG_PAIR_KEYS.has(pairKey(base, quote))) {
+    return {
+      ok: false,
+      error: `La paire ${base}/${quote} n’est pas configurée sur le site.`,
       displayCode,
     };
   }

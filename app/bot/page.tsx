@@ -3,8 +3,8 @@
 export const dynamic = 'force-dynamic';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import AssetSelectOptions from '../components/AssetSelectOptions';
 import BrandLogo from '../components/BrandLogo';
+import { useMarket } from '../contexts/MarketContext';
 import {
   formatBotAmount,
   parseBotStake,
@@ -14,10 +14,16 @@ import {
 import { useLanguage } from '../contexts/LanguageContext';
 import { useNotifications } from '../contexts/NotificationContext';
 import { API_BASE_PATH, formatNumber } from '../lib/fx';
-import { amountDecimals, type AnyCurrency } from '../lib/pairs';
+import {
+  ALL_CATALOG_PAIRS,
+  amountDecimals,
+  pairRate,
+  type AnyCurrency,
+} from '../lib/pairs';
 import {
   DEFAULT_MARGIN_DURATIONS,
   durationShortLabel,
+  isPairDisabled,
   type TradeStrategy,
 } from '../lib/site-shared';
 
@@ -118,6 +124,40 @@ export default function BotPage() {
 
   const maxLeverage = Math.max(1, Math.floor(site?.maxLeverage ?? 1));
   const marginAvailable = maxLeverage >= 2;
+
+  // Only configured pairs exist for the bot: the site catalog (~331 pairs)
+  // restricted to pairs with a live quote on both legs and not disabled by
+  // the admin. Every other combination is treated as non-existent.
+  const { quotes } = useMarket();
+  const tradablePairs = useMemo(() => {
+    const catalog = ALL_CATALOG_PAIRS.filter(
+      (pr) => !isPairDisabled(site, pr.base, pr.quote),
+    );
+    if (!quotes) return catalog;
+    return catalog.filter((pr) => {
+      const rate = pairRate(quotes, pr.base, pr.quote);
+      return !!rate && rate.mid > 0;
+    });
+  }, [site, quotes]);
+  const currentPairTradable = tradablePairs.some(
+    (pr) => pr.base === bot.base && pr.quote === bot.quote,
+  );
+  const quickPairs = useMemo(
+    () =>
+      QUICK_PAIRS.filter((qp) =>
+        tradablePairs.some((pr) => pr.base === qp.base && pr.quote === qp.quote),
+      ),
+    [tradablePairs],
+  );
+
+  // If the saved pair is not (or no longer) configured, fall back to a
+  // tradable one — preferring the same base currency when possible.
+  useEffect(() => {
+    if (bot.active || !quotes || tradablePairs.length === 0 || currentPairTradable) return;
+    const sameBase = tradablePairs.find((pr) => pr.base === bot.base);
+    const next = sameBase ?? tradablePairs[0];
+    updateConfig({ base: next.base, quote: next.quote });
+  }, [bot.active, bot.base, quotes, tradablePairs, currentPairTradable, updateConfig]);
 
   const availableHorizons = useMemo(() => {
     if (bot.strategy === 'margin') {
@@ -341,7 +381,7 @@ export default function BotPage() {
                 {t('botPair')}
               </label>
               <div className="mb-2 flex flex-wrap gap-1.5">
-                {QUICK_PAIRS.map((qp) => {
+                {quickPairs.map((qp) => {
                   const selected = bot.base === qp.base && bot.quote === qp.quote;
                   const qpDisabled = site?.disabledPairs.includes(`${qp.base}/${qp.quote}`) ?? false;
                   return (
@@ -361,37 +401,32 @@ export default function BotPage() {
                   );
                 })}
               </div>
-              <div className="flex items-center gap-2">
-                <select
-                  value={bot.base}
-                  disabled={bot.active}
-                  onChange={(event) =>
-                    updateConfig({ base: event.target.value as AnyCurrency })
+              <select
+                value={`${bot.base}/${bot.quote}`}
+                disabled={bot.active}
+                aria-label={t('botPair')}
+                onChange={(event) => {
+                  const [nextBase, nextQuote] = event.target.value.split('/');
+                  if (nextBase && nextQuote) {
+                    updateConfig({
+                      base: nextBase as AnyCurrency,
+                      quote: nextQuote as AnyCurrency,
+                    });
                   }
-                  className="field num flex-1 font-mono text-[13px] disabled:opacity-60"
-                >
-                  <AssetSelectOptions />
-                </select>
-                <button
-                  type="button"
-                  disabled={bot.active}
-                  onClick={() => updateConfig({ base: bot.quote, quote: bot.base })}
-                  className="h-10 w-10 shrink-0 rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)] text-[color:var(--text-secondary)] hover:border-[color:var(--accent)] disabled:opacity-50"
-                  aria-label="Inverser la paire"
-                >
-                  ⇄
-                </button>
-                <select
-                  value={bot.quote}
-                  disabled={bot.active}
-                  onChange={(event) =>
-                    updateConfig({ quote: event.target.value as AnyCurrency })
-                  }
-                  className="field num flex-1 font-mono text-[13px] disabled:opacity-60"
-                >
-                  <AssetSelectOptions />
-                </select>
-              </div>
+                }}
+                className="field num w-full font-mono text-[13px] disabled:opacity-60"
+              >
+                {!currentPairTradable && (
+                  <option value={`${bot.base}/${bot.quote}`}>
+                    {bot.base}/{bot.quote}
+                  </option>
+                )}
+                {tradablePairs.map((pr) => (
+                  <option key={`${pr.base}/${pr.quote}`} value={`${pr.base}/${pr.quote}`}>
+                    {pr.base}/{pr.quote}
+                  </option>
+                ))}
+              </select>
               {minInfo.pairDisabled && (
                 <p className="mt-1.5 text-[11px] font-semibold text-[color:var(--negative)]">
                   Paire {bot.base}/{bot.quote} désactivée par l’administrateur.

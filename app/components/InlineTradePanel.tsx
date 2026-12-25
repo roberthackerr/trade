@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useMarket } from '../contexts/MarketContext';
+import { useNotifications } from '../contexts/NotificationContext';
 import { API_BASE_PATH, formatNumber, type AssetCode, type PairQuote } from '../lib/fx';
 import { fromMga, mgaRateOf, pairDecimals, pairRate, type AnyCurrency } from '../lib/pairs';
 import {
@@ -161,6 +162,7 @@ export default function InlineTradePanel({
 }: InlineTradePanelProps) {
   const { t, language } = useLanguage();
   const { walletCurrency } = useMarket();
+  const { pushToast } = useNotifications();
 
   const [balances, setBalances] = useState<Record<string, number>>({});
   const [holdings, setHoldings] = useState<Holding[]>([]);
@@ -1088,7 +1090,7 @@ export default function InlineTradePanel({
           setAiQuickSignal(null);
         }, glowSec * 1000);
         window.requestAnimationFrame(() => {
-          asideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          asideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
       } else {
         // Neutral signal: no animation, no alert.
@@ -1192,7 +1194,7 @@ export default function InlineTradePanel({
         }),
       );
       window.requestAnimationFrame(() => {
-        asideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        asideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
       if (detail.side === 'sell') {
         if (!signedIn) {
@@ -1217,7 +1219,10 @@ export default function InlineTradePanel({
         if (baseBalance > 0) {
           openSellModal();
         } else {
-          notify(t('noHoldingsToSell').replace('{base}', base), 'err');
+          const noHoldingsText = t('noHoldingsToSell').replace('{base}', base);
+          notify(noHoldingsText, 'err');
+          // Global toast too: the in-panel toast can sit below the fold on mobile.
+          pushToast({ variant: 'error', title: t('aiAppliedTitle'), body: noHoldingsText });
         }
         return;
       }
