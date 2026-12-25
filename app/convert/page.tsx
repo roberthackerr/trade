@@ -36,7 +36,7 @@ export default function ConvertPage() {
         </div>
 
         <div className="mt-4 flex flex-wrap justify-center gap-2">
-          <a href={`/chart?c=${selectedCurrency}`} className="chip no-underline">
+          <a href={`/chart?pair=${selectedCurrency}`} className="chip no-underline">
             {t('navChart')} {selectedCurrency} →
           </a>
           <a href="/markets" className="chip no-underline">

@@ -127,8 +127,8 @@ export default function HeaderBar() {
   const navItems = [
     { href: '/', label: t('navHome'), match: '/' },
     { href: '/markets', label: t('navMarkets'), match: '/markets' },
-    { href: `/chart?c=${selectedCurrency}`, label: t('navChart'), match: '/chart' },
-    { href: `/convert?c=${selectedCurrency}`, label: t('navConvert'), match: '/convert' },
+    { href: `/chart?pair=${selectedCurrency}`, label: t('navChart'), match: '/chart' },
+    { href: `/convert?pair=${selectedCurrency}`, label: t('navConvert'), match: '/convert' },
     { href: '/learn', label: t('navLearn'), match: '/learn' },
   ];
 
@@ -295,7 +295,7 @@ export default function HeaderBar() {
               return (
                 <a
                   key={code}
-                  href={`/chart?c=${code}MGA`}
+                  href={`/chart?pair=${code}MGA`}
                   className={`flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs no-underline transition ${
                     active
                       ? 'bg-[color:var(--accent-soft)] text-[color:var(--text-primary)]'

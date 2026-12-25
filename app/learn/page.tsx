@@ -22,7 +22,7 @@ export default function LearnPage() {
 
   const actions: QuickAction[] = [
     {
-      href: `/chart?c=${selectedCurrency}`,
+      href: `/chart?pair=${selectedCurrency}`,
       label: t('navChart'),
       hint: t('heroPrimary'),
       tone: 'bg-emerald-400/15 text-emerald-300 border-emerald-300/25',

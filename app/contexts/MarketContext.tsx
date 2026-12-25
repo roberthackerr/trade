@@ -97,8 +97,8 @@ export function MarketProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Default pair is BTC/USD. `?c=XXX` deep links focus a currency while
-  // keeping USD as the quote, and `?c=BASEQUOTE` (e.g. EURUSD) selects an
+  // Default pair is BTC/USD. `?pair=XXX` deep links focus a currency while
+  // keeping USD as the quote, and `?pair=BASEQUOTE` (e.g. EURUSD) selects an
   // exact pair (validated against the tradable asset list).
   useEffect(() => {
     try {
@@ -109,9 +109,8 @@ export function MarketProvider({ children }: { children: ReactNode }) {
     }
     try {
       const params = new URLSearchParams(window.location.search);
-      // Canonical deep link is ?pair=BASEQUOTE (e.g. pair=BTCUSD); ?c= is the
-      // legacy alias and still supported as a fallback.
-      const rawUrl = (params.get('pair') ?? params.get('c'))?.toUpperCase() ?? null;
+      // Canonical deep link is ?pair=BASEQUOTE (e.g. pair=BTCUSD).
+      const rawUrl = params.get('pair')?.toUpperCase() ?? null;
       const parsedUrl = parsePairInput(rawUrl ?? '');
       if (parsedUrl) {
         setPairBase(parsedUrl.base);
@@ -136,7 +135,7 @@ export function MarketProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     const urlParams = new URLSearchParams(window.location.search);
-    const rawUrl = (urlParams.get('pair') ?? urlParams.get('c'))?.toUpperCase() ?? null;
+    const rawUrl = urlParams.get('pair')?.toUpperCase() ?? null;
     const parsedUrl = parsePairInput(rawUrl ?? '');
     const hasUrlPair = !!parsedUrl;
     (async () => {

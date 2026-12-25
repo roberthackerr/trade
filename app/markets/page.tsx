@@ -70,7 +70,7 @@ export default function MarketsPage() {
         step={1}
         title={t('marketTitle')}
         hint={t('marketsHint')}
-        nextHref="/chart?c=USDMGA"
+        nextHref="/chart?pair=USDMGA"
         nextLabel={t('navChart')}
       />
 

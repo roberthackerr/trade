@@ -3,6 +3,7 @@
 import AssetLogo from './components/AssetLogo';
 import bitcoinPhoto from './assets/images/bitcoin.jpg';
 import goldPhoto from './assets/images/gold.jpg';
+import marketsPhoto from './assets/images/markets.jpg';
 import moneyPhoto from './assets/images/money.jpg';
 import usdPhoto from './assets/images/usd100.jpg';
 import BrandLogo from './components/BrandLogo';
@@ -69,13 +70,13 @@ export default function Home() {
       n: 2,
       title: t('jStep2Title'),
       body: t('jStep2Body'),
-      href: `/chart?c=${pairBase}${pairQuote}`,
+      href: `/chart?pair=${pairBase}${pairQuote}`,
     },
     {
       n: 3,
       title: t('jStep3Title'),
       body: t('jStep3Body'),
-      href: `/convert?c=${selectedCurrency}`,
+      href: `/convert?pair=${selectedCurrency}`,
     },
     { n: 4, title: t('jStep4Title'), body: t('jStep4Body'), href: '/wallet' },
   ];
@@ -104,7 +105,7 @@ export default function Home() {
   const thirdPair = { base: 'ETH' as AssetCode, quote: displayCurrency };
 
   const cardHref = (base: AnyCurrency, quote: AnyCurrency) =>
-    `/chart?c=${encodeURIComponent(`${base}${quote}`)}`;
+    `/chart?pair=${encodeURIComponent(`${base}${quote}`)}`;
 
   const logoHref = (code: AssetCode) => {
     if (code === displayCurrency) return cardHref(code, 'MGA');
@@ -172,7 +173,7 @@ export default function Home() {
             </h1>
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <a
-                href={`/chart?c=${pairBase}${pairQuote}`}
+                href={`/chart?pair=${pairBase}${pairQuote}`}
                 className="btn btn-primary no-underline px-6 py-3 text-[15px] font-bold shadow-[0_16px_36px_-12px_rgba(16,185,129,0.7)]"
               >
                 {t('heroPrimary')}
@@ -250,7 +251,7 @@ export default function Home() {
                     ? goldPhoto.src
                     : pair.base === 'USD' || pair.base === 'EUR'
                       ? usdPhoto.src
-                      : null;
+                      : marketsPhoto.src;
                 return (
                   <a
                     key={`${pair.base}-${pair.quote}`}
@@ -370,6 +371,37 @@ export default function Home() {
             </a>
           ))}
         </div>
+
+        {/* Wide global-markets visual */}
+        <a
+          href="/markets"
+          className="photo-card group relative mt-3 block h-52 overflow-hidden rounded-3xl border border-[color:var(--border-subtle)] no-underline shadow-lg sm:h-64"
+        >
+          <img
+            src={marketsPhoto.src}
+            alt={t('homeImgMarkets')}
+            loading="lazy"
+            className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/45 to-black/10" />
+          <div className="relative z-10 flex h-full flex-col justify-end p-5 sm:p-6">
+            <span className="grid h-9 w-9 place-items-center rounded-xl border border-white/20 bg-black/30 backdrop-blur">
+              <AssetLogo code="ETH" className="h-6 w-6" />
+            </span>
+            <span className="mt-3 block text-xl font-extrabold text-white sm:text-2xl">
+              {t('homeImgMarkets')}
+            </span>
+            <span className="mt-1 block max-w-md text-[12.5px] font-medium text-white/70">
+              {t('homeImgMarketsSub')}
+            </span>
+            <span className="mt-3 inline-flex w-fit items-center gap-1.5 rounded-full border border-white/25 bg-black/35 px-3 py-1.5 text-[11px] font-bold text-white backdrop-blur transition group-hover:border-emerald-300/50">
+              {t('viewAll')}
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M5 12h13M13 6l6 6-6 6" />
+              </svg>
+            </span>
+          </div>
+        </a>
       </section>
 
       {/* Watchlist: tap a rate to open its chart */}

@@ -73,6 +73,7 @@ export default function BotPage() {
   const [busy, setBusy] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
+  const [pairQuery, setPairQuery] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -149,6 +150,15 @@ export default function BotPage() {
       ),
     [tradablePairs],
   );
+
+  // Search filter over the configured pairs (e.g. "BTC", "ETHUSD", "EUR/USD").
+  const filteredPairs = useMemo(() => {
+    const q = pairQuery.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!q) return tradablePairs;
+    return tradablePairs.filter((pr) => `${pr.base}${pr.quote}`.includes(q));
+  }, [tradablePairs, pairQuery]);
+
+  const livePairRate = pairRate(quotes, bot.base, bot.quote);
 
   // If the saved pair is not (or no longer) configured, fall back to a
   // tradable one — preferring the same base currency when possible.
@@ -401,6 +411,15 @@ export default function BotPage() {
                   );
                 })}
               </div>
+              <input
+                type="text"
+                value={pairQuery}
+                disabled={bot.active}
+                onChange={(event) => setPairQuery(event.target.value)}
+                placeholder={t('pairSearchPlaceholder')}
+                aria-label={t('pairSearch')}
+                className="field num mb-2 w-full font-mono text-[12px] disabled:opacity-60"
+              />
               <select
                 value={`${bot.base}/${bot.quote}`}
                 disabled={bot.active}
@@ -421,12 +440,23 @@ export default function BotPage() {
                     {bot.base}/{bot.quote}
                   </option>
                 )}
-                {tradablePairs.map((pr) => (
+                {filteredPairs.map((pr) => (
                   <option key={`${pr.base}/${pr.quote}`} value={`${pr.base}/${pr.quote}`}>
                     {pr.base}/{pr.quote}
                   </option>
                 ))}
               </select>
+              {livePairRate && livePairRate.mid > 0 && (
+                <p className="num mt-1 font-mono text-[11px] text-[color:var(--text-muted)]">
+                  1 {bot.base} ≈{' '}
+                  {formatNumber(
+                    livePairRate.mid,
+                    livePairRate.mid >= 1000 ? 0 : livePairRate.mid >= 1 ? 2 : 4,
+                    language,
+                  )}{' '}
+                  {bot.quote}
+                </p>
+              )}
               {minInfo.pairDisabled && (
                 <p className="mt-1.5 text-[11px] font-semibold text-[color:var(--negative)]">
                   Paire {bot.base}/{bot.quote} désactivée par l’administrateur.
@@ -521,21 +551,42 @@ export default function BotPage() {
                   <label className="text-[11px] font-semibold text-[color:var(--text-secondary)]">
                     {bot.strategy === 'margin' ? t('botStakeMargin') : t('botStake')} ({displayCode})
                   </label>
-                  <button
-                    type="button"
-                    disabled={bot.active || !minInfo.ready}
-                    onClick={() =>
-                      updateConfig({
-                        stake:
-                          displayCode === 'MGA'
-                            ? String(Math.ceil(minInfo.minStakeDisplay))
-                            : minInfo.minStakeDisplay.toFixed(minStakeDecimals),
-                      })
-                    }
-                    className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[color:var(--accent)] hover:bg-[color:var(--accent-soft)] disabled:opacity-45"
-                  >
-                    Min
-                  </button>
+                  <span className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={bot.active || !minInfo.ready}
+                      onClick={() =>
+                        updateConfig({
+                          stake:
+                            displayCode === 'MGA'
+                              ? String(Math.ceil(minInfo.minStakeDisplay))
+                              : minInfo.minStakeDisplay.toFixed(minStakeDecimals),
+                        })
+                      }
+                      className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[color:var(--accent)] hover:bg-[color:var(--accent-soft)] disabled:opacity-45"
+                    >
+                      Min
+                    </button>
+                    {[2, 5].map((mult) => (
+                      <button
+                        key={mult}
+                        type="button"
+                        disabled={bot.active || !minInfo.ready}
+                        aria-label={`Stake ×${mult}`}
+                        onClick={() =>
+                          updateConfig({
+                            stake:
+                              displayCode === 'MGA'
+                                ? String(Math.ceil(minInfo.minStakeDisplay * mult))
+                                : (minInfo.minStakeDisplay * mult).toFixed(minStakeDecimals),
+                          })
+                        }
+                        className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[color:var(--accent)] hover:bg-[color:var(--accent-soft)] disabled:opacity-45"
+                      >
+                        ×{mult}
+                      </button>
+                    ))}
+                  </span>
                 </div>
                 <input
                   type="text"

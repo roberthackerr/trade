@@ -77,7 +77,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       icon: <Icon d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
     },
     {
-      href: `/chart?c=${selectedCurrency}`,
+      href: `/chart?pair=${selectedCurrency}`,
       label: t('navChart'),
       match: '/chart',
       icon: <Icon d="M3 3v18h18" extra={<path d="m7 14 4-4 3 3 5-6" />} />,
@@ -118,8 +118,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   const footerLinks = [
     { href: '/markets', label: t('navMarkets') },
-    { href: `/chart?c=${selectedCurrency}`, label: t('navChart') },
-    { href: `/convert?c=${selectedCurrency}`, label: t('navConvert') },
+    { href: `/chart?pair=${selectedCurrency}`, label: t('navChart') },
+    { href: `/convert?pair=${selectedCurrency}`, label: t('navConvert') },
     { href: '/bot', label: t('navBot') },
     { href: '/wallet', label: t('navWallet') },
     { href: '/settings', label: t('navSettings') },

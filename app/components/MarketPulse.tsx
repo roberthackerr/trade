@@ -83,7 +83,7 @@ export default function MarketPulse({
               onClick={() =>
                 onSelectCurrency
                   ? onSelectCurrency(code)
-                  : window.location.assign(`/chart?c=${code}${targetQuote}`)
+                  : window.location.assign(`/chart?pair=${code}${targetQuote}`)
               }
               aria-pressed={active}
               className={`group flex flex-col rounded-xl border p-3 text-left transition ${

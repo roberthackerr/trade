@@ -1201,7 +1201,7 @@ export default function WalletPanel() {
               <span className="text-[13px] font-semibold text-[color:var(--text-primary)]">{t('wWithdraw')}</span>
             </button>
             <a
-              href={`/chart?c=${walletCurrency}`}
+              href={`/chart?pair=${walletCurrency}`}
               className="flex items-center gap-2.5 rounded-xl border border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)] p-3 text-left no-underline transition hover:border-[color:var(--accent)] hover:bg-[color:var(--bg-hover)]"
             >
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-sky-500/15 text-sky-400">
@@ -1213,7 +1213,7 @@ export default function WalletPanel() {
               <span className="text-[13px] font-semibold text-[color:var(--text-primary)]">{t('navChart')}</span>
             </a>
             <a
-              href={`/convert?c=${walletCurrency}`}
+              href={`/convert?pair=${walletCurrency}`}
               className="flex items-center gap-2.5 rounded-xl border border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)] p-3 text-left no-underline transition hover:border-[color:var(--accent)] hover:bg-[color:var(--bg-hover)]"
             >
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[color:var(--accent-soft)] text-[color:var(--accent)]">

@@ -135,7 +135,7 @@ export default function CurrencyMatrix({
                     if (onSelectCurrency && !isCryptoCode(row.code)) {
                       onSelectCurrency(row.code as CurrencyCode);
                     } else {
-                      window.location.assign(`/chart?c=${row.code}${targetQuote}`);
+                      window.location.assign(`/chart?pair=${row.code}${targetQuote}`);
                     }
                   }}
                   className={`cursor-pointer transition ${

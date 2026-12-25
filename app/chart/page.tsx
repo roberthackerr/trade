@@ -90,7 +90,7 @@ export default function ChartPage() {
   // Keep the pair in the URL (?pair=BTCUSD) so chart links are shareable and
   // bookmarkable: updated on every pair change, without reloading the page.
   // Child effects run before the MarketProvider's mount effects, so on the
-  // first pass the incoming deep link (?pair=ETHMGA or legacy ?c=EURUSD) has
+  // first pass the incoming deep link (?pair=ETHMGA) has
   // not been applied yet — never clobber it before MarketContext reads it.
   const urlPairSyncedRef = useRef(false);
   useEffect(() => {
@@ -98,7 +98,7 @@ export default function ChartPage() {
       const url = new URL(window.location.href);
       const canonical = `${pairBase}${pairQuote}`;
       if (!urlPairSyncedRef.current) {
-        const incoming = url.searchParams.get('pair') ?? url.searchParams.get('c');
+        const incoming = url.searchParams.get('pair');
         if (incoming && incoming !== canonical && parsePairInput(incoming)) return;
         urlPairSyncedRef.current = true;
       }

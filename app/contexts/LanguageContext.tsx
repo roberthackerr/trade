@@ -248,6 +248,8 @@ const translations: Record<Language, Record<string, string>> = {
     homeImgCurrenciesSub: 'Forex · Devises',
     homeImgGold: 'Volamena',
     homeImgGoldSub: 'XAU · Akora',
+    homeImgMarkets: 'Tsena eran-tany',
+    homeImgMarketsSub: 'Tahiry, ETF, vokatra ary fanondroana amin’ny fotoana tena izy',
 
     /* ---------- converter ---------- */
     converterTitle: 'Mpamadika vola',
@@ -977,6 +979,8 @@ const translations: Record<Language, Record<string, string>> = {
     homeImgCurrenciesSub: 'Forex · Change',
     homeImgGold: 'Or',
     homeImgGoldSub: 'XAU · Matière première',
+    homeImgMarkets: 'Marchés mondiaux',
+    homeImgMarketsSub: 'Actions, ETF, matières premières et indices en temps réel',
 
     /* ---------- converter ---------- */
     converterTitle: 'Convertisseur',
@@ -1706,6 +1710,8 @@ const translations: Record<Language, Record<string, string>> = {
     homeImgCurrenciesSub: 'Forex · Exchange',
     homeImgGold: 'Gold',
     homeImgGoldSub: 'XAU · Commodity',
+    homeImgMarkets: 'Global markets',
+    homeImgMarketsSub: 'Stocks, ETFs, commodities and indices in real time',
 
     /* ---------- converter ---------- */
     converterTitle: 'Converter',
