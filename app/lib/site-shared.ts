@@ -73,7 +73,7 @@ export const MIN_BASE_MICRO_FLOOR = 1;
 export const MIN_BASE_MICRO_CEILING = 1_000_000_000_000;
 export const DEFAULT_MAX_LEVERAGE = 1;
 export const MIN_LEVERAGE = 1;
-export const MAX_LEVERAGE_CEILING = 100;
+export const MAX_LEVERAGE_CEILING = 1000;
 
 export const SITE_SETTING_KEYS = [
   'announcement_active',
@@ -217,7 +217,7 @@ export function validateMinBaseMicro(input: unknown): string | null {
   return null;
 }
 
-/** Validate the admin-configured maximum leverage (integer 1..100). */
+/** Validate the admin-configured maximum leverage (integer 1..1000). */
 export function validateMaxLeverage(input: unknown): string | null {
   if (
     typeof input !== 'number' ||
@@ -233,7 +233,7 @@ export function validateMaxLeverage(input: unknown): string | null {
 /** Leverage choices offered to clients: 1x plus presets up to the admin max. */
 export function leverageOptions(maxLeverage: number): number[] {
   const max = Math.max(MIN_LEVERAGE, Math.min(MAX_LEVERAGE_CEILING, Math.floor(maxLeverage)));
-  const presets = [1, 2, 3, 5, 10, 20, 25, 50, 75, 100].filter((n) => n <= max);
+  const presets = [1, 2, 3, 5, 10, 20, 25, 50, 75, 100, 200, 500, 1000].filter((n) => n <= max);
   if (!presets.includes(max)) presets.push(max);
   return Array.from(new Set(presets)).sort((a, b) => a - b);
 }
