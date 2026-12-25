@@ -109,8 +109,9 @@ export function MarketProvider({ children }: { children: ReactNode }) {
     }
     try {
       const params = new URLSearchParams(window.location.search);
-      // Canonical deep link is ?pair=BASEQUOTE (e.g. pair=BTCUSD).
-      const rawUrl = params.get('pair')?.toUpperCase() ?? null;
+      // Canonical deep link is ?pair=BASEQUOTE (e.g. pair=BTCUSD). Legacy ?c=
+      // shared links are still resolved once and rewritten to ?pair= by /chart.
+      const rawUrl = (params.get('pair') ?? params.get('c'))?.toUpperCase() ?? null;
       const parsedUrl = parsePairInput(rawUrl ?? '');
       if (parsedUrl) {
         setPairBase(parsedUrl.base);
@@ -135,7 +136,7 @@ export function MarketProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     const urlParams = new URLSearchParams(window.location.search);
-    const rawUrl = urlParams.get('pair')?.toUpperCase() ?? null;
+    const rawUrl = (urlParams.get('pair') ?? urlParams.get('c'))?.toUpperCase() ?? null;
     const parsedUrl = parsePairInput(rawUrl ?? '');
     const hasUrlPair = !!parsedUrl;
     (async () => {

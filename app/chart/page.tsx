@@ -98,7 +98,7 @@ export default function ChartPage() {
       const url = new URL(window.location.href);
       const canonical = `${pairBase}${pairQuote}`;
       if (!urlPairSyncedRef.current) {
-        const incoming = url.searchParams.get('pair');
+        const incoming = url.searchParams.get('pair') ?? url.searchParams.get('c');
         if (incoming && incoming !== canonical && parsePairInput(incoming)) return;
         urlPairSyncedRef.current = true;
       }
