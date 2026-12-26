@@ -17,19 +17,25 @@ export interface AvailableFunds {
  * sweep). MGA is stored as whole Ariary in wallet_accounts; foreign assets
  * live in wallet_holdings.
  */
-export async function getAvailableFunds(userId: string): Promise<AvailableFunds> {
+export async function getAvailableFunds(
+  userId: string,
+  demoMode = false,
+): Promise<AvailableFunds> {
+  const accountsTable = demoMode ? 'demo_accounts' : 'wallet_accounts';
+  const holdingsTable = demoMode ? 'demo_holdings' : 'wallet_holdings';
+  const tradesTable = demoMode ? 'demo_trades' : 'wallet_trades';
   const [account, holdings, lockedRows] = await Promise.all([
-    env.DB.prepare('SELECT balance FROM wallet_accounts WHERE user_id = ? LIMIT 1')
+    env.DB.prepare(`SELECT balance FROM ${accountsTable} WHERE user_id = ? LIMIT 1`)
       .bind(userId)
       .first<{ balance: number }>(),
     env.DB.prepare(
-      'SELECT currency, amount_micro FROM wallet_holdings WHERE user_id = ? AND amount_micro > 0',
+      `SELECT currency, amount_micro FROM ${holdingsTable} WHERE user_id = ? AND amount_micro > 0`,
     )
       .bind(userId)
       .all<{ currency: string; amount_micro: number }>(),
     env.DB.prepare(
       `SELECT base_currency AS currency, COALESCE(SUM(amount_micro), 0) AS locked
-       FROM wallet_trades
+       FROM ${tradesTable}
        WHERE user_id = ? AND side = 'buy' AND base_currency IS NOT NULL
          AND expiry_status IN ('open', 'closing') AND expires_at IS NOT NULL
        GROUP BY base_currency`,
@@ -144,6 +150,72 @@ export async function ensureCurrencyFunds(input: {
     ok: false,
     error:
       'Solde insuffisant : aucun actif disponible ne couvre ce montant, même après conversion automatique.',
+  };
+}
+
+const MICRO_BIG = BigInt(1_000_000);
+
+/** Quote received by selling `baseMicro`, matching executeSpotTrade rounding. */
+function spotSellQuoteMicro(baseMicro: bigint, rateMicro: number, quote: AnyCurrency): bigint {
+  if (baseMicro <= BigInt(0) || !(rateMicro > 0)) return BigInt(0);
+  let quoteMicro = (baseMicro * BigInt(rateMicro)) / MICRO_BIG;
+  if (quote === 'MGA') quoteMicro = (quoteMicro / MICRO_BIG) * MICRO_BIG;
+  return quoteMicro;
+}
+
+/** Quote units obtainable by spending whole Ariary from the MGA account. */
+function mgaToQuoteMicro(availableMgaMicro: bigint, askRateMicro: number): bigint {
+  if (availableMgaMicro <= BigInt(0) || !(askRateMicro > 0)) return BigInt(0);
+  const mgaUnits = availableMgaMicro / MICRO_BIG;
+  return (mgaUnits * MICRO_BIG * MICRO_BIG) / BigInt(askRateMicro);
+}
+
+/**
+ * Maximum quote-currency amount the user's available balances can fund for a
+ * new order, mirroring `/api/trade` funding: direct quote balance first, then
+ * the wallet-currency cash, then the MGA account when the quote is foreign.
+ */
+export async function getSpendableQuoteMicro(input: {
+  userId: string;
+  demoMode?: boolean;
+  walletCurrency: AnyCurrency;
+  quote: AnyCurrency;
+  snapshot: Snapshot;
+}): Promise<{
+  spendableQuoteMicro: bigint;
+  directQuoteMicro: bigint;
+  walletCurrencyConvertedMicro: bigint;
+  mgaConvertedMicro: bigint;
+  available: Map<AnyCurrency, bigint>;
+}> {
+  const { userId, demoMode = false, walletCurrency, quote, snapshot } = input;
+  const funds = await getAvailableFunds(userId, demoMode);
+  const { available } = funds;
+
+  const directQuoteMicro = available.get(quote) ?? BigInt(0);
+  let walletCurrencyConvertedMicro = BigInt(0);
+  if (walletCurrency !== 'MGA' && walletCurrency !== quote) {
+    const sourcePair = pairRate(snapshot.quotes, walletCurrency, quote);
+    const bidMicro = sourcePair ? Math.round(sourcePair.bid * 1_000_000) : 0;
+    const sourceMicro = available.get(walletCurrency) ?? BigInt(0);
+    walletCurrencyConvertedMicro = spotSellQuoteMicro(sourceMicro, bidMicro, quote);
+  }
+
+  let mgaConvertedMicro = BigInt(0);
+  if (quote !== 'MGA') {
+    const mgaPair = pairRate(snapshot.quotes, quote, 'MGA');
+    const askMicro = mgaPair ? Math.round(mgaPair.ask * 1_000_000) : 0;
+    const mgaMicro = available.get('MGA') ?? BigInt(0);
+    mgaConvertedMicro = mgaToQuoteMicro(mgaMicro, askMicro);
+  }
+
+  return {
+    spendableQuoteMicro:
+      directQuoteMicro + walletCurrencyConvertedMicro + mgaConvertedMicro,
+    directQuoteMicro,
+    walletCurrencyConvertedMicro,
+    mgaConvertedMicro,
+    available,
   };
 }
 

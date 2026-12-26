@@ -744,6 +744,9 @@ export default function BotPage() {
                 </p>
               )}
             </div>
+            <p className="mb-4 mt-2 text-[10.5px] leading-snug text-[color:var(--text-muted)]">
+              {t('botStakeAdaptiveNote')}
+            </p>
 
             {/* Start/Stop button */}
             <div className="flex items-center gap-2">

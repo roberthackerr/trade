@@ -13,37 +13,35 @@ import {
 import { useLanguage } from './LanguageContext';
 import { useMarket } from './MarketContext';
 import { useNotifications } from './NotificationContext';
-import { API_BASE_PATH, type AssetCode, type PairQuote } from '../lib/fx';
+import { API_BASE_PATH } from '../lib/fx';
+import { isAnyCurrency, type AnyCurrency } from '../lib/pairs';
 import {
-  ALL_CATALOG_PAIRS,
-  fromMga,
-  isAnyCurrency,
-  mgaRateOf,
-  pairRate,
-  type AnyCurrency,
-} from '../lib/pairs';
+  clampBotLeverage,
+  computeBotMinimum,
+  DEFAULT_BOT_LEVERAGE,
+  formatBotAmount,
+  parseBotStake,
+  stakeDecimalsFor,
+  validateBotStake,
+  type BotMinimumInfo,
+  type BotStakeValidation,
+  type BotStrategy,
+} from '../lib/bot-math';
 import {
-  getOrderRates,
-  minimumOrderBaseMicro,
-  orderLegsForBaseMicro,
-  orderPassesMinimum,
-  toOrderBaseMicro,
-  type OrderQuotes,
-  type OrderSide,
-  type OrderStrategy,
-} from '../lib/order-math';
-import {
-  DEFAULT_MIN_BASE_MICRO,
   DEFAULT_POSITION_DURATIONS,
   durationShortLabel,
-  isPairDisabled,
-  minTotalMgaForPair,
-  pairKey,
   type SiteSettings,
   type TradeStrategy,
 } from '../lib/site-shared';
 
-export type BotStrategy = 'auto' | TradeStrategy;
+export {
+  computeBotMinimum,
+  formatBotAmount,
+  parseBotStake,
+  stakeDecimalsFor,
+  validateBotStake,
+} from '../lib/bot-math';
+export type { BotMinimumInfo, BotStakeValidation, BotStrategy } from '../lib/bot-math';
 
 export type BotLogKind = 'trade' | 'info' | 'error';
 export type BotLog = { id: string; at: number; kind: BotLogKind; text: string };
@@ -67,6 +65,7 @@ export type BotState = {
   strategy: BotStrategy;
   /** Margin leverage chosen in the bot settings (2..maxLeverage); unused in Spot. */
   leverage: number;
+  /** User-configured starting stake (display currency); the bot adapts it to balance. */
   stake: string;
   threshold: number;
   maxTrades: number;
@@ -76,39 +75,6 @@ export type BotState = {
   status: string;
   lastRunAt: number | null;
 };
-
-export type BotMinimumInfo = {
-  minTotalMga: number;
-  minBaseMicro: number;
-  minBaseAmount: number;
-  /** Minimum stake in display currency, rounded safely upward to clear server checks. */
-  minStakeDisplay: number;
-  /** Effective minimum in MGA equivalent (accounts for minBaseMicro too). */
-  effectiveMinMga: number;
-  /** True when the admin set a specific minimum override for this pair. */
-  isPairOverride: boolean;
-  /** True when minBaseMicro is stricter than minTotalMga for this pair. */
-  governedByBaseMicro: boolean;
-  pairDisabled: boolean;
-  tradingDisabled: boolean;
-  displayCode: AnyCurrency;
-  /** True when live quotes are available for exact conversion. */
-  ready: boolean;
-};
-
-export type BotStakeValidation =
-  | {
-      ok: true;
-      stakeValue: number;
-      baseAmount: number;
-      estimatedMga: number;
-      displayCode: AnyCurrency;
-    }
-  | {
-      ok: false;
-      error: string;
-      displayCode: AnyCurrency;
-    };
 
 type BotPatch = Partial<
   Pick<
@@ -137,428 +103,11 @@ type BotContextValue = {
   clearLogs: () => void;
 };
 
-/** Pairs configured on the site; anything else is treated as non-existent. */
-const CATALOG_PAIR_KEYS = new Set(
-  ALL_CATALOG_PAIRS.map((pr) => pairKey(pr.base, pr.quote)),
-);
-
 const STORAGE_KEY = 'nrbtrade-bot-v1';
 const BOT_INTERVAL_MS = 30_000;
 const THRESHOLDS = [50, 60, 70, 80, 90, 95];
 const MAX_TRADES = [1, 3, 5, 10, 20, 50];
-/** Default Margin leverage for bot orders; AI never chooses leverage. */
-const DEFAULT_BOT_LEVERAGE = 2;
 
-/** Clamp a bot leverage setting to [2, maxLeverage]; 2 when Margin is disabled. */
-function clampBotLeverage(raw: unknown, maxLeverage: number): number {
-  const max = Math.floor(maxLeverage);
-  if (!Number.isFinite(max) || max < 2) return DEFAULT_BOT_LEVERAGE;
-  const numeric = Number(raw);
-  const wanted =
-    Number.isFinite(numeric) && numeric >= 2 ? Math.round(numeric) : DEFAULT_BOT_LEVERAGE;
-  return Math.min(max, Math.max(2, wanted));
-}
-
-function displayCodeFor(
-  quotes: Record<AssetCode, PairQuote> | null,
-  code: AnyCurrency,
-): AnyCurrency {
-  return code === 'MGA' || mgaRateOf(quotes, code) > 0 ? code : 'MGA';
-}
-
-export function parseBotStake(raw: string): number {
-  const cleaned = raw.replace(/[\s\u00A0\u202F_]+/g, '').replace(',', '.');
-  if (!cleaned) return Number.NaN;
-  return Number(cleaned);
-}
-
-export function stakeDecimalsFor(code: AnyCurrency, value: number): number {
-  if (code === 'MGA') return 0;
-  if (Math.abs(value) >= 1) return 2;
-  if (Math.abs(value) >= 0.01) return 4;
-  return 6;
-}
-
-function ceilStake(value: number, code: AnyCurrency): number {
-  if (!Number.isFinite(value) || value <= 0) return code === 'MGA' ? 1 : 0;
-  if (code === 'MGA') return Math.ceil(value - 1e-9);
-  const decimals = stakeDecimalsFor(code, value);
-  const factor = 10 ** decimals;
-  return Math.ceil(value * factor - 1e-12) / factor;
-}
-
-export function formatBotAmount(value: number, code: AnyCurrency): string {
-  const decimals = stakeDecimalsFor(code, value);
-  return `${value.toLocaleString('fr-FR', { maximumFractionDigits: decimals })} ${code}`;
-}
-
-function botDisplayToQuoteRate(
-  quotes: OrderQuotes,
-  displayCode: AnyCurrency,
-  quote: AnyCurrency,
-): number {
-  if (displayCode === quote) return 1;
-  return pairRate(quotes, displayCode, quote)?.bid ?? 0;
-}
-
-function botStakeBaseMicro(
-  stakeValue: number,
-  displayCode: AnyCurrency,
-  quotes: OrderQuotes,
-  base: AnyCurrency,
-  quote: AnyCurrency,
-  strategy: OrderStrategy,
-  leverageFactor: number,
-  entryPrice: number,
-): bigint {
-  const displayRate = botDisplayToQuoteRate(quotes, displayCode, quote);
-  if (!(displayRate > 0) || !(entryPrice > 0)) return BigInt(0);
-  const stakeQuote = stakeValue * displayRate;
-  const baseAmount =
-    strategy === 'margin'
-      ? (stakeQuote * leverageFactor) / entryPrice
-      : stakeQuote / entryPrice;
-  return toOrderBaseMicro(baseAmount, base);
-}
-
-function nextStakeTick(value: number, code: AnyCurrency): number {
-  if (code === 'MGA') return ceilStake(value + 0.5, code);
-  const step = 10 ** -stakeDecimalsFor(code, value);
-  return ceilStake(value + step * 0.5, code);
-}
-
-function minStakeForOrderSide(
-  m: bigint,
-  side: OrderSide,
-  rates: NonNullable<ReturnType<typeof getOrderRates>>,
-  quotes: OrderQuotes,
-  base: AnyCurrency,
-  quote: AnyCurrency,
-  displayCode: AnyCurrency,
-  strategy: OrderStrategy,
-  leverageFactor: number,
-): number | null {
-  const displayRate = botDisplayToQuoteRate(quotes, displayCode, quote);
-  if (!(displayRate > 0) || !(rates.rateMicro > 0)) return null;
-  const entryPrice = rates.rateMicro / 1_000_000;
-  const requiredQuote =
-    ((Number(m) / 1_000_000) * entryPrice) /
-    (strategy === 'margin' ? leverageFactor : 1);
-  let candidate = ceilStake(requiredQuote / displayRate, displayCode);
-  for (let i = 0; i < 12; i += 1) {
-    const baseMicro = botStakeBaseMicro(
-      candidate,
-      displayCode,
-      quotes,
-      base,
-      quote,
-      strategy,
-      leverageFactor,
-      entryPrice,
-    );
-    if (baseMicro >= m) return candidate;
-    // Rare floating-point underflow near a rounding boundary: nudge upward.
-    const next = nextStakeTick(candidate, displayCode);
-    if (!(next > candidate)) break;
-    candidate = next;
-  }
-  return candidate;
-}
-
-export function computeBotMinimum(
-  site: SiteSettings | null,
-  quotes: Record<AssetCode, PairQuote> | null,
-  base: AnyCurrency,
-  quote: AnyCurrency,
-  walletCurrency: AnyCurrency,
-  strategy: BotStrategy = 'spot',
-  leverage = 2,
-): BotMinimumInfo {
-  const displayCode = displayCodeFor(quotes, walletCurrency);
-  const minTotalMga = minTotalMgaForPair(site, base, quote);
-  const isPairOverride = typeof site?.pairMinMga?.[pairKey(base, quote)] === 'number';
-  const minBaseMicro = site?.minBaseMicro ?? DEFAULT_MIN_BASE_MICRO;
-  const pairDisabled = isPairDisabled(site, base, quote);
-  const tradingDisabled = site?.tradingEnabled === false;
-  const isMargin = strategy === 'margin';
-  const maxLeverage = Math.max(1, Math.floor(site?.maxLeverage ?? 1));
-  const leverageFactor = isMargin
-    ? Math.min(Math.max(2, maxLeverage), Math.max(2, Math.floor(leverage) || 2))
-    : 1;
-  const orderStrategy: OrderStrategy = isMargin ? 'margin' : 'spot';
-
-  const baseAskMga = base === 'MGA' ? 1 : quotes?.[base]?.askMga ?? 0;
-  const pair = pairRate(quotes, base, quote);
-  const minByMga = baseAskMga > 0 ? minTotalMga / baseAskMga : 0;
-  const minBaseBySetting = minBaseMicro / 1_000_000;
-  const minBaseForOrder = minByMga * leverageFactor;
-  const governedByBaseMicro =
-    baseAskMga > 0 && minBaseBySetting > minBaseForOrder * (1 + 1e-9);
-
-  let minStakeDisplay = 0;
-  let minBaseAmount = Math.max(minBaseBySetting, minBaseForOrder);
-  let effectiveMinMga = minTotalMga;
-  let ready = Boolean(baseAskMga > 0 && pair && pair.ask > 0);
-
-  if (ready) {
-    const buyParams = {
-      quotes,
-      base,
-      quote,
-      side: 'buy' as const,
-      strategy: orderStrategy,
-      leverage: leverageFactor,
-      minTotalMga,
-      minBaseMicro,
-    };
-    const sellParams = { ...buyParams, side: 'sell' as const };
-    const minBuy = minimumOrderBaseMicro(buyParams);
-    const minSell = minimumOrderBaseMicro(sellParams);
-    if (minBuy && minSell) {
-      const buyStake = minStakeForOrderSide(
-        minBuy.baseMicro,
-        'buy',
-        minBuy.rates,
-        quotes,
-        base,
-        quote,
-        displayCode,
-        orderStrategy,
-        leverageFactor,
-      );
-      const sellStake = minStakeForOrderSide(
-        minSell.baseMicro,
-        'sell',
-        minSell.rates,
-        quotes,
-        base,
-        quote,
-        displayCode,
-        orderStrategy,
-        leverageFactor,
-      );
-      if (buyStake !== null && sellStake !== null) {
-        minStakeDisplay = Math.max(buyStake, sellStake);
-        minBaseAmount =
-          Number(minBuy.baseMicro > minSell.baseMicro ? minBuy.baseMicro : minSell.baseMicro) /
-          1_000_000;
-        const displayRate = botDisplayToQuoteRate(quotes, displayCode, quote);
-        if (displayRate > 0) {
-          effectiveMinMga = Math.ceil(
-            minStakeDisplay * displayRate * minBuy.rates.quoteRateMga - 1e-9,
-          );
-        }
-      } else {
-        ready = false;
-      }
-    } else {
-      ready = false;
-    }
-  }
-
-  if (!ready) {
-    const rawMinStake = fromMga(minTotalMga, quotes, displayCode);
-    minStakeDisplay = ceilStake(
-      Number.isFinite(rawMinStake) && rawMinStake > 0 ? rawMinStake : minTotalMga,
-      displayCode,
-    );
-  }
-
-  return {
-    minTotalMga,
-    minBaseMicro,
-    minBaseAmount,
-    minStakeDisplay,
-    effectiveMinMga,
-    isPairOverride,
-    governedByBaseMicro,
-    pairDisabled,
-    tradingDisabled,
-    displayCode,
-    ready,
-  };
-}
-
-function minimumErrorText(minInfo: BotMinimumInfo): string {
-  const stakeLabel = formatBotAmount(minInfo.minStakeDisplay, minInfo.displayCode);
-  if (minInfo.displayCode === 'MGA') {
-    return `Montant minimum requis : ${stakeLabel}.`;
-  }
-  return `Montant minimum requis : ${stakeLabel} (≈ ${minInfo.effectiveMinMga.toLocaleString('fr-FR')} Ar).`;
-}
-
-export function validateBotStake(
-  rawStake: string,
-  site: SiteSettings | null,
-  quotes: Record<AssetCode, PairQuote> | null,
-  base: AnyCurrency,
-  quote: AnyCurrency,
-  walletCurrency: AnyCurrency,
-  horizonSec?: number,
-  strategy: BotStrategy = 'spot',
-  leverage = 2,
-  side: 'buy' | 'sell' = 'buy',
-): BotStakeValidation {
-  const marginMode = strategy === 'margin';
-  const maxLeverage = Math.max(1, Math.floor(site?.maxLeverage ?? 1));
-  const leverageFactor = marginMode
-    ? Math.min(Math.max(2, maxLeverage), Math.max(2, Math.floor(leverage) || 2))
-    : 1;
-  const minInfo = computeBotMinimum(
-    site,
-    quotes,
-    base,
-    quote,
-    walletCurrency,
-    strategy,
-    leverageFactor,
-  );
-  const { displayCode } = minInfo;
-
-  if (minInfo.tradingDisabled) {
-    return {
-      ok: false,
-      error: 'Le trading est temporairement suspendu par l’administrateur.',
-      displayCode,
-    };
-  }
-  if (base === quote) {
-    return {
-      ok: false,
-      error: 'Choisissez deux devises différentes.',
-      displayCode,
-    };
-  }
-  if (minInfo.pairDisabled) {
-    return {
-      ok: false,
-      error: `La paire ${base}/${quote} est désactivée par l’administrateur.`,
-      displayCode,
-    };
-  }
-  if (!CATALOG_PAIR_KEYS.has(pairKey(base, quote))) {
-    return {
-      ok: false,
-      error: `La paire ${base}/${quote} n’est pas configurée sur le site.`,
-      displayCode,
-    };
-  }
-  if (marginMode && site && maxLeverage < 2) {
-    return {
-      ok: false,
-      error: 'Le trading sur marge est désactivé par l’administrateur.',
-      displayCode,
-    };
-  }
-  if (horizonSec !== undefined && horizonSec > 0 && site) {
-    // 'auto' may resolve to either strategy at trade time: its configured
-    // horizon is valid when allowed for at least one of them (the resolved
-    // duration is re-checked strictly against the final strategy in tick()).
-    const allowedDurations = marginMode
-      ? site.marginDurations.filter((sec) => sec > 0)
-      : strategy === 'auto'
-        ? Array.from(
-            new Set([
-              ...site.positionDurations,
-              ...site.marginDurations.filter((sec) => sec > 0),
-            ]),
-          )
-        : site.positionDurations;
-    if (allowedDurations.length > 0 && !allowedDurations.includes(horizonSec)) {
-      return {
-        ok: false,
-        error: 'Cette durée n’est plus autorisée par l’administrateur.',
-        displayCode,
-      };
-    }
-  }
-
-  const stakeValue = parseBotStake(rawStake);
-  if (!Number.isFinite(stakeValue) || stakeValue <= 0) {
-    return { ok: false, error: minimumErrorText(minInfo), displayCode };
-  }
-
-  if (!quotes || !minInfo.ready) {
-    if (stakeValue + 1e-9 < minInfo.minStakeDisplay) {
-      return { ok: false, error: minimumErrorText(minInfo), displayCode };
-    }
-    return {
-      ok: false,
-      error: 'Cours indisponible, réessayez dans un instant.',
-      displayCode,
-    };
-  }
-
-  if (stakeValue + 1e-9 < minInfo.minStakeDisplay) {
-    return { ok: false, error: minimumErrorText(minInfo), displayCode };
-  }
-
-  const sideRates = getOrderRates(quotes, base, quote, side);
-  const entryPrice = sideRates ? sideRates.rateMicro / 1_000_000 : 0;
-  if (!sideRates || !(entryPrice > 0)) {
-    return {
-      ok: false,
-      error: 'Cours indisponible, réessayez dans un instant.',
-      displayCode,
-    };
-  }
-
-  const displayRate = botDisplayToQuoteRate(quotes, displayCode, quote);
-  const stakeQuote = stakeValue * displayRate;
-  if (!(displayRate > 0) || !(stakeQuote > 0)) {
-    return {
-      ok: false,
-      error: 'Conversion de la mise impossible pour cette paire.',
-      displayCode,
-    };
-  }
-
-  // In Margin the stake is the margin, so the exposure is leverage x margin.
-  const baseAmount = marginMode
-    ? (stakeQuote * leverageFactor) / entryPrice
-    : stakeQuote / entryPrice;
-  const baseMicro = toOrderBaseMicro(baseAmount, base);
-  const orderStrategy: OrderStrategy = marginMode ? 'margin' : 'spot';
-  const minimumParams = {
-    quotes,
-    base,
-    quote,
-    side,
-    strategy: orderStrategy,
-    leverage: leverageFactor,
-    minTotalMga: minInfo.minTotalMga,
-    minBaseMicro: minInfo.minBaseMicro,
-  };
-  if (!orderPassesMinimum(baseMicro, sideRates, minimumParams)) {
-    return { ok: false, error: minimumErrorText(minInfo), displayCode };
-  }
-
-  const legs = orderLegsForBaseMicro(
-    baseMicro,
-    sideRates,
-    quote,
-    side,
-    orderStrategy,
-    leverageFactor,
-  );
-  const estimatedMga = Math.ceil(
-    marginMode ? legs.rawMarginMga ?? 0 : legs.rawTotalMga,
-  );
-
-  return {
-    ok: true,
-    stakeValue,
-    baseAmount,
-    estimatedMga,
-    displayCode,
-  };
-}
-
-/**
- * Pick the duration used for the trade: honor the user's configured horizon
- * when it is allowed for the resolved strategy, otherwise fall back to the
- * AI recommendation (if allowed) or the first admin-approved duration.
- */
 function pickBotDuration(
   preferred: number,
   allowed: number[],
@@ -596,6 +145,11 @@ function makeLog(kind: BotLogKind, text: string): BotLog {
 
 function appendLog(logs: BotLog[], entry: BotLog): BotLog[] {
   return [entry, ...logs].slice(0, 30);
+}
+
+function formatStakeForLog(value: number, code: AnyCurrency): string {
+  if (!(value > 0)) return `0 ${code}`;
+  return formatBotAmount(value, code);
 }
 
 export function BotProvider({ children }: { children: ReactNode }) {
@@ -1111,7 +665,6 @@ export function BotProvider({ children }: { children: ReactNode }) {
       // Re-fetch site settings right before placing the trade so even an admin
       // change made during AI analysis is strictly respected.
       const tradeSite = (await refreshSite()) ?? preSite;
-      const latestQuotes = ctxRef.current.quotes;
       const latestWallet = ctxRef.current.walletCurrency;
       const latestCfg = ctxRef.current.bot;
       if (!latestCfg.active) return;
@@ -1136,21 +689,109 @@ export function BotProvider({ children }: { children: ReactNode }) {
         throw new Error(t('botNoMarginDuration'));
       }
 
-      const finalCheck = validateBotStake(
-        latestCfg.stake,
-        tradeSite,
-        latestQuotes,
-        latestCfg.base,
-        latestCfg.quote,
-        latestWallet,
-        finalDuration,
-        resolvedStrategy,
-        finalLeverage,
-        tradeSide,
-      );
-      if (!finalCheck.ok) {
-        throw new Error(finalCheck.error);
+      // Let the server compute the live spendable balance and adapt the
+      // configured starting stake when it exceeds what the wallet can fund.
+      const balanceParams = new URLSearchParams({
+        base: latestCfg.base,
+        quote: latestCfg.quote,
+        strategy: resolvedStrategy,
+        side: tradeSide,
+        leverage: String(finalLeverage),
+        durationSec: String(finalDuration),
+        stake: latestCfg.stake,
+      });
+      let balanceResponse: Response;
+      try {
+        balanceResponse = await fetch(
+          `${API_BASE_PATH}/api/bot/balance?${balanceParams.toString()}`,
+          { cache: 'no-store' },
+        );
+      } catch (networkError) {
+        transientFailure = true;
+        throw networkError instanceof Error
+          ? new Error(`Solde indisponible : ${networkError.message}`)
+          : new Error('Solde indisponible.');
       }
+      const balanceRaw = await balanceResponse.text();
+      type BalancePlanPayload = {
+        ok?: boolean;
+        reason?: 'invalid' | 'below_minimum';
+        error?: string;
+        adapted?: boolean;
+        stakeValue?: number;
+        baseAmount?: number;
+        estimatedMga?: number;
+        neededQuote?: number;
+        spendableQuote?: number;
+        maxStakeDisplay?: number;
+        minimumStakeDisplay?: number;
+        displayCode?: string;
+      };
+      let balanceData: BalancePlanPayload | null = null;
+      try {
+        balanceData = JSON.parse(balanceRaw) as BalancePlanPayload;
+      } catch {
+        balanceData = null;
+      }
+      if (!balanceResponse.ok || !balanceData) {
+        if (balanceResponse.status >= 500 || balanceResponse.status === 408) {
+          transientFailure = true;
+        }
+        throw new Error(balanceData?.error ?? `HTTP ${balanceResponse.status}`);
+      }
+      const planDisplay: AnyCurrency =
+        typeof balanceData.displayCode === 'string' && isAnyCurrency(balanceData.displayCode)
+          ? balanceData.displayCode
+          : latestWallet;
+
+      if (balanceData.ok !== true) {
+        if (balanceData.reason === 'below_minimum') {
+          const minStake =
+            typeof balanceData.minimumStakeDisplay === 'number' &&
+            Number.isFinite(balanceData.minimumStakeDisplay)
+              ? Math.max(0, balanceData.minimumStakeDisplay)
+              : 0;
+          const availableStake =
+            typeof balanceData.maxStakeDisplay === 'number' &&
+            Number.isFinite(balanceData.maxStakeDisplay)
+              ? Math.max(0, balanceData.maxStakeDisplay)
+              : 0;
+          const minLabel = formatBotAmount(minStake, planDisplay);
+          const availableLabel = formatStakeForLog(availableStake, planDisplay);
+          const message = tf('botLogBalanceTooLow', {
+            min: minLabel,
+            available: availableLabel,
+          });
+          const status = tf('botStatusInsufficient', {
+            min: minLabel,
+            available: availableLabel,
+          });
+          if (!ctxRef.current.bot.active) return;
+          setBot((prev) => ({
+            ...prev,
+            status,
+            lastRunAt: Date.now(),
+            logs: appendLog(prev.logs, makeLog('info', message)),
+          }));
+          return;
+        }
+        throw new Error(balanceData.error ?? 'Configuration du bot invalide.');
+      }
+
+      const planStake = balanceData.stakeValue;
+      const planBaseAmount = balanceData.baseAmount;
+      if (
+        typeof planStake !== 'number' ||
+        !Number.isFinite(planStake) ||
+        planStake <= 0 ||
+        typeof planBaseAmount !== 'number' ||
+        !Number.isFinite(planBaseAmount) ||
+        planBaseAmount <= 0
+      ) {
+        throw new Error('Montant du bot invalide.');
+      }
+      const adapted = balanceData.adapted === true;
+      const requestedStakeValue = parseBotStake(latestCfg.stake);
 
       const tradeResponse = await fetch(`${API_BASE_PATH}/api/trade`, {
         method: 'POST',
@@ -1160,7 +801,7 @@ export function BotProvider({ children }: { children: ReactNode }) {
           quote: latestCfg.quote,
           side: tradeSide,
           strategy: resolvedStrategy,
-          amount: finalCheck.baseAmount,
+          amount: planBaseAmount,
           durationSec: finalDuration,
           ...(resolvedStrategy === 'margin' ? { leverage: finalLeverage } : {}),
         }),
@@ -1174,7 +815,45 @@ export function BotProvider({ children }: { children: ReactNode }) {
         tradeData = null;
       }
       if (!tradeResponse.ok) {
-        throw new Error(tradeData?.error ?? `HTTP ${tradeResponse.status}`);
+        const tradeError = tradeData?.error ?? `HTTP ${tradeResponse.status}`;
+        // Balance moved between the plan and the order: keep the bot armed so
+        // the next cycle re-adapts the stake to the fresh balance.
+        if (
+          tradeResponse.status === 409 &&
+          /insuffisant/i.test(tradeError) &&
+          ctxRef.current.bot.active
+        ) {
+          setBot((prev) => ({
+            ...prev,
+            status: t('botStatusReadapting'),
+            lastRunAt: Date.now(),
+            logs: appendLog(
+              prev.logs,
+              makeLog('error', tf('botLogBalanceRetry', { message: tradeError })),
+            ),
+          }));
+          return;
+        }
+        // Quote moved between sizing and execution (or the admin limit was
+        // refreshed in between): never execute below the minimum, skip this
+        // cycle and let the next one recompute from fresh prices/settings.
+        if (
+          tradeResponse.status === 400 &&
+          /minimum|trop petit/i.test(tradeError) &&
+          ctxRef.current.bot.active
+        ) {
+          setBot((prev) => ({
+            ...prev,
+            status: t('botStatusReadapting'),
+            lastRunAt: Date.now(),
+            logs: appendLog(
+              prev.logs,
+              makeLog('error', tf('botLogMinimumRetry', { message: tradeError })),
+            ),
+          }));
+          return;
+        }
+        throw new Error(tradeError);
       }
 
       const sideLabel = tradeSide === 'sell' ? t('aiActionSell') : t('aiActionBuy');
@@ -1190,32 +869,46 @@ export function BotProvider({ children }: { children: ReactNode }) {
         side: sideLabel,
         strategy: strategyLabel,
         leverage: leverageLabel,
-        stake: finalCheck.stakeValue,
-        currency: finalCheck.displayCode,
+        stake: planStake,
+        currency: planDisplay,
         duration: durationLabel,
         confidence: pred.confidence,
       });
+      const adaptedLog =
+        adapted && Number.isFinite(requestedStakeValue) && requestedStakeValue > 0
+          ? makeLog(
+              'info',
+              tf('botLogStakeAdapted', {
+                stake: formatBotAmount(planStake, planDisplay),
+                requested: formatBotAmount(requestedStakeValue, planDisplay),
+              }),
+            )
+          : null;
       const nextCount = ctxRef.current.bot.tradesCount + 1;
       const reachedMax = nextCount >= latestCfg.maxTrades;
-      setBot((prev) => ({
-        ...prev,
-        lastSignal: {
-          ...lastSignal,
-          leverage: resolvedStrategy === 'margin' ? finalLeverage : null,
-        },
-        lastRunAt: Date.now(),
-        tradesCount: nextCount,
-        active: reachedMax ? false : prev.active,
-        status: reachedMax ? '' : t('botStatusWaiting'),
-        logs: appendLog(
-          reachedMax
-            ? appendLog(prev.logs, makeLog('trade', tradeText))
-            : prev.logs,
-          reachedMax
-            ? makeLog('info', tf('botLogMaxTrades', { max: latestCfg.maxTrades }))
-            : makeLog('trade', tradeText),
-        ),
-      }));
+      setBot((prev) => {
+        let logs = prev.logs;
+        if (adaptedLog) logs = appendLog(logs, adaptedLog);
+        logs = appendLog(logs, makeLog('trade', tradeText));
+        if (reachedMax) {
+          logs = appendLog(
+            logs,
+            makeLog('info', tf('botLogMaxTrades', { max: latestCfg.maxTrades })),
+          );
+        }
+        return {
+          ...prev,
+          lastSignal: {
+            ...lastSignal,
+            leverage: resolvedStrategy === 'margin' ? finalLeverage : null,
+          },
+          lastRunAt: Date.now(),
+          tradesCount: nextCount,
+          active: reachedMax ? false : prev.active,
+          status: reachedMax ? '' : t('botStatusWaiting'),
+          logs,
+        };
+      });
       pushToast({
         variant: 'success',
         title: t('botTitle'),
