@@ -50,43 +50,48 @@ export default function BotChartPanel() {
 
   return (
     <section className="panel overflow-hidden p-0" aria-label={t('botChartTitle')}>
-      <div className="flex flex-wrap items-start justify-between gap-2 px-4 pt-4">
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold text-[color:var(--text-muted)]">
-            {t('botChartTitle')}
-          </p>
-          <p className="mt-0.5 flex flex-wrap items-center gap-2">
-            <span className="num font-mono text-[15px] font-black text-[color:var(--text-primary)]">
-              {bot.base}/{bot.quote}
+      <div className="flex items-center justify-between gap-2 px-2.5 py-1">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="num truncate font-mono text-[13px] font-black text-[color:var(--text-primary)]">
+            {bot.base}/{bot.quote}
+          </span>
+          {bot.active && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[color:var(--positive)] bg-[color:var(--accent-soft)] px-1.5 py-0.5 text-[8.5px] font-bold uppercase tracking-wider text-[color:var(--positive)]">
+              <span className="h-1.5 w-1.5 rounded-full bg-current pulse-dot" aria-hidden />
+              {t('botActive')}
             </span>
-            {bot.active && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-[color:var(--positive)] bg-[color:var(--accent-soft)] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[color:var(--positive)]">
-                <span className="h-1.5 w-1.5 rounded-full bg-current pulse-dot" aria-hidden />
-                {t('botActive')}
-              </span>
-            )}
-          </p>
-          <p className="mt-0.5 text-[10.5px] leading-snug text-[color:var(--text-muted)]">
-            {t('botChartSubtitle')}
-          </p>
+          )}
+          {typeof pairChange === 'number' && (
+            <span
+              className="num shrink-0 font-mono text-[10px] font-bold"
+              style={{ color: pairChange >= 0 ? 'var(--positive)' : 'var(--negative)' }}
+            >
+              {pairChange >= 0 ? '+' : ''}
+              {pairChange.toFixed(2)}%
+            </span>
+          )}
         </div>
         <a
           href={`/chart?pair=${bot.base}${bot.quote}`}
-          className="shrink-0 rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-canvas)] px-2.5 py-1.5 text-[10.5px] font-semibold text-[color:var(--accent)] no-underline transition hover:border-[color:var(--accent)]"
+          className="shrink-0 rounded-md border border-[color:var(--border-subtle)] bg-[color:var(--bg-canvas)] px-2 py-1 text-[9.5px] font-semibold text-[color:var(--accent)] no-underline transition hover:border-[color:var(--accent)]"
         >
           {t('botChartOpen')} ↗
         </a>
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-2 border-y border-[color:var(--border-subtle)] px-3 py-1.5">
-        <div className="no-scrollbar flex items-center gap-1 overflow-x-auto" role="group" aria-label={t('botChartTitle')}>
+      <div className="flex items-center gap-1.5 border-y border-[color:var(--border-subtle)] px-2 py-0.5">
+        <div
+          className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+          role="group"
+          aria-label={t('botChartTitle')}
+        >
           {RANGES.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setRange(item.id)}
               aria-pressed={range === item.id}
-              className={`flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-[11px] font-semibold transition ${
+              className={`flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-[10px] font-semibold transition ${
                 range === item.id
                   ? 'border-transparent bg-[color:var(--accent)] text-[color:var(--accent-ink)]'
                   : 'border-[color:var(--border-subtle)] bg-[color:var(--bg-surface)] text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)]'
@@ -103,18 +108,9 @@ export default function BotChartPanel() {
             </button>
           ))}
         </div>
-        {typeof pairChange === 'number' && (
-          <span
-            className="num hidden shrink-0 font-mono text-[10.5px] font-bold sm:inline"
-            style={{ color: pairChange >= 0 ? 'var(--positive)' : 'var(--negative)' }}
-          >
-            {pairChange >= 0 ? '+' : ''}
-            {pairChange.toFixed(2)}%
-          </span>
-        )}
       </div>
 
-      <div className="relative h-[360px] sm:h-[420px]">
+      <div className="bot-chart-frame relative">
         <LiveChart
           base={bot.base}
           quote={bot.quote}
@@ -129,8 +125,8 @@ export default function BotChartPanel() {
           streamDir={liveTick?.dir ?? 'flat'}
           change24hPct={pairChange}
           subscribeTick={subscribeTick}
-          topPadPx={28}
-          bottomPadPx={30}
+          topPadPx={32}
+          bottomPadPx={23}
           embedded
         />
       </div>

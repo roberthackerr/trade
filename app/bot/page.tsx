@@ -79,6 +79,20 @@ export default function BotPage() {
   const [error, setError] = useState('');
   const [pairQuery, setPairQuery] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
+
+  useEffect(() => {
+    if (!helpOpen && !activityOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setHelpOpen(false);
+        setActivityOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [helpOpen, activityOpen]);
 
   useEffect(() => {
     if (!bot.active || !nextRunAt) return;
@@ -278,30 +292,80 @@ export default function BotPage() {
       ? 'grid-cols-4'
       : availableHorizons.length === 5
         ? 'grid-cols-5'
-        : 'grid-cols-4 sm:grid-cols-6';
+        : availableHorizons.length === 6
+          ? 'grid-cols-6'
+          : availableHorizons.length === 7
+            ? 'grid-cols-7'
+            : availableHorizons.length === 8
+              ? 'grid-cols-8'
+              : 'grid-cols-9';
+
+  const hasPairWarning =
+    (!!quotes && !livePairRate) ||
+    (pairQuery.trim().length > 0 && filteredPairs.length === 0) ||
+    minInfo.pairDisabled ||
+    minInfo.tradingDisabled;
 
   return (
-    <main className="mx-auto max-w-[600px] px-4 pb-10 pt-5 sm:px-6 sm:pt-7">
-      {/* Minimal header */}
-      <div className="mb-6 flex items-center justify-between">
-        <div>
-          <h1 className="text-[22px] font-black text-[color:var(--text-primary)]">{t('botTitle')}</h1>
-          <p className="mt-1 text-[12px] text-[color:var(--text-muted)]">{t('botSubtitle')}</p>
+    <main className="mx-auto max-w-[600px] px-2.5 pb-1 pt-1.5 sm:px-6 sm:pb-10 sm:pt-5">
+      {/* Minimal header: title, status, help & activity */}
+      <div className={`flex items-center justify-between gap-2 ${accessActive ? 'mb-1 sm:mb-2' : 'mb-4 sm:mb-6'}`}>
+        <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-2">
+            <h1 className="truncate text-[16px] font-black text-[color:var(--text-primary)] sm:text-[22px]">
+              {t('botTitle')}
+            </h1>
+            <span
+              className={`inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border px-2 text-[9px] font-bold uppercase tracking-wider ${
+                bot.active
+                  ? 'border-[color:var(--positive)] bg-[color:var(--accent-soft)] text-[color:var(--positive)]'
+                  : 'border-[color:var(--border-subtle)] bg-[color:var(--bg-canvas)] text-[color:var(--text-muted)]'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${bot.active ? 'pulse-dot' : ''}`}
+                style={{ background: bot.active ? 'var(--positive)' : 'var(--text-muted)' }}
+                aria-hidden
+              />
+              {bot.active ? t('botActive') : t('botInactive')}
+            </span>
+          </div>
+          <p className="mt-0.5 hidden text-[11px] text-[color:var(--text-muted)] sm:block">
+            {t('botSubtitle')}
+          </p>
         </div>
-        <div
-          className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider ${
-            bot.active
-              ? 'border-[color:var(--positive)] bg-[color:var(--accent-soft)] text-[color:var(--positive)]'
-              : 'border-[color:var(--border-subtle)] bg-[color:var(--bg-canvas)] text-[color:var(--text-muted)]'
-          }`}
-        >
-          <span
-            className={`h-1.5 w-1.5 rounded-full ${bot.active ? 'pulse-dot' : ''}`}
-            style={{ background: bot.active ? 'var(--positive)' : 'var(--text-muted)' }}
-            aria-hidden
-          />
-          {bot.active ? t('botActive') : t('botInactive')}
-        </div>
+        {accessActive && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setHelpOpen(true)}
+              aria-label={t('aiHelp')}
+              title={t('aiHelp')}
+              className="grid h-6 w-6 place-items-center rounded-full border border-[color:var(--border-subtle)] bg-[color:var(--bg-surface)] text-[color:var(--accent)] transition hover:border-[color:var(--accent)]"
+            >
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M9.5 9a2.5 2.5 0 1 1 3.4 2.3c-.8.3-.9.9-.9 1.7" />
+                <path d="M12 17h.01" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActivityOpen(true)}
+              aria-label={t('botActivity')}
+              title={t('botActivity')}
+              className="relative grid h-6 w-6 place-items-center rounded-full border border-[color:var(--border-subtle)] bg-[color:var(--bg-surface)] text-[color:var(--text-secondary)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--text-primary)]"
+            >
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                <path d="M4 7h16M4 12h16M4 17h10" />
+              </svg>
+              {bot.logs.length > 0 && (
+                <span className="num absolute -right-1 -top-1 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-[color:var(--accent)] px-0.5 text-[8px] font-black leading-none text-[color:var(--accent-ink)]">
+                  {bot.logs.length > 9 ? '9+' : bot.logs.length}
+                </span>
+              )}
+            </button>
+          </div>
+        )}
       </div>
 
       {error && (
@@ -386,117 +450,128 @@ export default function BotPage() {
           </a>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-1 sm:space-y-3">
           {/* Live market chart of the bot's configured pair */}
           <BotChartPanel />
 
-          {/* Config panel */}
-          <section className="panel p-4">
+          {/* Compact config panel: all options visible on one mobile screen */}
+          <section className="panel p-1.5 sm:p-4">
             {/* Pair */}
-            <div className="mb-4">
-              <label className="mb-2 block text-[11px] font-semibold text-[color:var(--text-secondary)]">
-                {t('botPair')}
-              </label>
-              <div className="mb-2 flex flex-wrap gap-1.5">
-                {quickPairs.map((qp) => {
-                  const selected = bot.base === qp.base && bot.quote === qp.quote;
-                  const qpDisabled = site?.disabledPairs.includes(`${qp.base}/${qp.quote}`) ?? false;
-                  return (
-                    <button
-                      key={`${qp.base}/${qp.quote}`}
-                      type="button"
-                      disabled={bot.active || qpDisabled}
-                      onClick={() => updateConfig({ base: qp.base, quote: qp.quote })}
-                      className={`num rounded-lg border px-2 py-1 font-mono text-[10.5px] font-semibold transition disabled:opacity-40 ${
-                        selected
-                          ? 'border-[color:var(--accent)] bg-[color:var(--accent-soft)] text-[color:var(--accent)]'
-                          : 'border-[color:var(--border-subtle)] bg-[color:var(--bg-canvas)] text-[color:var(--text-secondary)] hover:border-[color:var(--border-strong)]'
-                      }`}
-                    >
-                      {qp.base}/{qp.quote}
-                    </button>
-                  );
-                })}
+            <div>
+              <div className="flex items-center gap-1.5">
+                <select
+                  value={`${bot.base}/${bot.quote}`}
+                  disabled={bot.active}
+                  aria-label={t('botPair')}
+                  onChange={(event) => {
+                    const [nextBase, nextQuote] = event.target.value.split('/');
+                    if (nextBase && nextQuote) {
+                      updateConfig({
+                        base: nextBase as AnyCurrency,
+                        quote: nextQuote as AnyCurrency,
+                      });
+                    }
+                  }}
+                  className="field-sm num min-w-0 flex-1 font-mono font-bold disabled:opacity-60"
+                >
+                  {!filteredPairs.some(
+                    (pr) => pr.base === bot.base && pr.quote === bot.quote,
+                  ) && (
+                    <option value={`${bot.base}/${bot.quote}`}>
+                      {bot.base}/{bot.quote}
+                    </option>
+                  )}
+                  {filteredPairs.map((pr) => (
+                    <option key={`${pr.base}/${pr.quote}`} value={`${pr.base}/${pr.quote}`}>
+                      {pr.base}/{pr.quote}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={pairQuery}
+                  disabled={bot.active}
+                  onChange={(event) => setPairQuery(event.target.value)}
+                  placeholder={t('pairSearchPlaceholder')}
+                  aria-label={t('pairSearch')}
+                  className="field-sm num w-[104px] shrink-0 font-mono disabled:opacity-60 sm:w-[160px]"
+                />
               </div>
-              <input
-                type="text"
-                value={pairQuery}
-                disabled={bot.active}
-                onChange={(event) => setPairQuery(event.target.value)}
-                placeholder={t('pairSearchPlaceholder')}
-                aria-label={t('pairSearch')}
-                className="field num mb-2 w-full font-mono text-[12px] disabled:opacity-60"
-              />
-              <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px] text-[color:var(--text-muted)]">
-                <span>{tf('botPairsCount', { count: filteredPairs.length, total: tradablePairs.length })}</span>
+              <div className="mt-1 flex items-center justify-between gap-2 sm:mt-1.5">
+                <div className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto">
+                  {quickPairs.map((qp) => {
+                    const selected = bot.base === qp.base && bot.quote === qp.quote;
+                    const qpDisabled = site?.disabledPairs.includes(`${qp.base}/${qp.quote}`) ?? false;
+                    return (
+                      <button
+                        key={`${qp.base}/${qp.quote}`}
+                        type="button"
+                        disabled={bot.active || qpDisabled}
+                        onClick={() => updateConfig({ base: qp.base, quote: qp.quote })}
+                        className={`num h-6 shrink-0 rounded-md border px-1.5 font-mono text-[9.5px] font-semibold transition disabled:opacity-40 ${
+                          selected
+                            ? 'border-[color:var(--accent)] bg-[color:var(--accent-soft)] text-[color:var(--accent)]'
+                            : 'border-[color:var(--border-subtle)] bg-[color:var(--bg-canvas)] text-[color:var(--text-secondary)] hover:border-[color:var(--border-strong)]'
+                        }`}
+                      >
+                        {qp.base}/{qp.quote}
+                      </button>
+                    );
+                  })}
+                </div>
+                <span className="num shrink-0 font-mono text-[9.5px] text-[color:var(--text-muted)]">
+                  {filteredPairs.length}/{tradablePairs.length}
+                </span>
+              </div>
+              <div
+                className={`mt-1 ${
+                  hasPairWarning ? 'flex' : 'hidden sm:flex'
+                } flex-wrap items-center gap-x-2 gap-y-0.5 text-[9.5px] leading-snug text-[color:var(--text-muted)]`}
+              >
+                {livePairRate && livePairRate.mid > 0 && (
+                  <span className="num hidden font-mono sm:inline">
+                    1 {bot.base} ≈{' '}
+                    {formatNumber(
+                      livePairRate.mid,
+                      livePairRate.mid >= 1000 ? 0 : livePairRate.mid >= 1 ? 2 : 4,
+                      language,
+                    )}{' '}
+                    {bot.quote}
+                  </span>
+                )}
+                {quotes && !livePairRate && (
+                  <span className="font-semibold text-[color:var(--negative)]">
+                    {t('botPairNoQuote')}
+                  </span>
+                )}
                 {pairQuery.trim().length > 0 && filteredPairs.length === 0 && (
                   <span className="font-semibold text-[color:var(--negative)]">
                     {t('botNoPairMatch')}
                   </span>
                 )}
-              </div>
-              <select
-                value={`${bot.base}/${bot.quote}`}
-                disabled={bot.active}
-                aria-label={t('botPair')}
-                onChange={(event) => {
-                  const [nextBase, nextQuote] = event.target.value.split('/');
-                  if (nextBase && nextQuote) {
-                    updateConfig({
-                      base: nextBase as AnyCurrency,
-                      quote: nextQuote as AnyCurrency,
-                    });
-                  }
-                }}
-                className="field num w-full font-mono text-[13px] disabled:opacity-60"
-              >
-                {!filteredPairs.some(
-                  (pr) => pr.base === bot.base && pr.quote === bot.quote,
-                ) && (
-                  <option value={`${bot.base}/${bot.quote}`}>
-                    {bot.base}/{bot.quote}
-                  </option>
+                {minInfo.pairDisabled && (
+                  <span className="font-semibold text-[color:var(--negative)]">
+                    Paire {bot.base}/{bot.quote} désactivée par l’administrateur.
+                  </span>
                 )}
-                {filteredPairs.map((pr) => (
-                  <option key={`${pr.base}/${pr.quote}`} value={`${pr.base}/${pr.quote}`}>
-                    {pr.base}/{pr.quote}
-                  </option>
-                ))}
-              </select>
-              {quotes && !livePairRate && (
-                <p className="mt-1.5 text-[11px] font-semibold text-[color:var(--negative)]">
-                  {t('botPairNoQuote')}
-                </p>
-              )}
-              {livePairRate && livePairRate.mid > 0 && (
-                <p className="num mt-1 font-mono text-[11px] text-[color:var(--text-muted)]">
-                  1 {bot.base} ≈{' '}
-                  {formatNumber(
-                    livePairRate.mid,
-                    livePairRate.mid >= 1000 ? 0 : livePairRate.mid >= 1 ? 2 : 4,
-                    language,
-                  )}{' '}
-                  {bot.quote}
-                </p>
-              )}
-              {minInfo.pairDisabled && (
-                <p className="mt-1.5 text-[11px] font-semibold text-[color:var(--negative)]">
-                  Paire {bot.base}/{bot.quote} désactivée par l’administrateur.
-                </p>
-              )}
-              {minInfo.tradingDisabled && (
-                <p className="mt-1.5 text-[11px] font-semibold text-[color:var(--negative)]">
-                  Le trading est temporairement suspendu par l’administrateur.
-                </p>
-              )}
+                {minInfo.tradingDisabled && (
+                  <span className="font-semibold text-[color:var(--negative)]">
+                    Le trading est temporairement suspendu par l’administrateur.
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* Strategy: let AI choose or force Spot / Margin */}
-            <div className="mb-4">
-              <label className="mb-2 block text-[11px] font-semibold text-[color:var(--text-secondary)]">
+            <div
+              className="mt-1 flex items-center gap-1.5 sm:mt-1.5"
+              role="group"
+              aria-label={t('strategyLabel')}
+            >
+              <span className="shrink-0 text-[9.5px] font-semibold uppercase tracking-wide text-[color:var(--text-muted)]">
                 {t('strategyLabel')}
-              </label>
-              <div className="grid grid-cols-3 gap-1.5">
+              </span>
+              <div className="grid min-w-0 flex-1 grid-cols-3 gap-1">
                 {(['auto', 'spot', 'margin'] as const).map((option) => {
                   const active = bot.strategy === option;
                   const disabled =
@@ -516,7 +591,7 @@ export default function BotPage() {
                       onClick={() =>
                         updateConfig({ strategy: option as 'auto' | TradeStrategy })
                       }
-                      className={`h-9 rounded-lg text-[11px] font-bold transition disabled:opacity-40 ${
+                      className={`h-7 rounded-lg text-[10.5px] font-bold transition disabled:opacity-40 ${
                         active
                           ? 'bg-[color:var(--accent)] text-[color:var(--accent-ink)]'
                           : 'bg-[color:var(--bg-canvas)] text-[color:var(--text-secondary)] hover:bg-[color:var(--bg-hover)]'
@@ -527,57 +602,57 @@ export default function BotPage() {
                   );
                 })}
               </div>
-              {marginAvailable && bot.strategy !== 'spot' && (
-                <div className="mt-3">
-                  <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-[color:var(--text-secondary)]">
-                      {t('botLeverageLabel')}
-                    </span>
-                    <span className="num font-mono text-[11px] font-bold text-[color:var(--accent)]">
-                      {botLeverage}x
-                    </span>
-                  </div>
-                  <div className="no-scrollbar flex items-center gap-1 overflow-x-auto pb-0.5">
-                    {marginLeverageOptions(maxLeverage).map((opt) => {
-                      const active = botLeverage === opt;
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          disabled={bot.active}
-                          aria-pressed={active}
-                          onClick={() => updateConfig({ leverage: opt })}
-                          className={`num h-7 shrink-0 rounded-lg border px-2.5 font-mono text-[11px] font-bold transition disabled:opacity-45 ${
-                            active
-                              ? 'border-transparent bg-[color:var(--accent)] text-[color:var(--accent-ink)]'
-                              : 'border-[color:var(--border-subtle)] bg-[color:var(--bg-canvas)] text-[color:var(--text-secondary)] hover:border-[color:var(--accent)]'
-                          }`}
-                        >
-                          {opt}x
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-              {marginAvailable && bot.strategy !== 'spot' && (
-                <p className="mt-1 text-[10.5px] leading-snug text-[color:var(--text-muted)]">
-                  {tf('botLeverageNote', { leverage: botLeverage, max: maxLeverage })}
-                </p>
-              )}
-              {bot.strategy === 'margin' && !marginAvailable && (
-                <p className="mt-1.5 text-[11px] font-semibold text-[color:var(--negative)]">
-                  {t('botMarginDisabled')}
-                </p>
-              )}
             </div>
 
+            {/* Margin leverage (bot setting, never chosen by the AI) */}
+            {marginAvailable && bot.strategy !== 'spot' && (
+              <div
+                className="mt-1 flex items-center gap-1.5"
+                role="group"
+                aria-label={t('botLeverageLabel')}
+              >
+                <span className="shrink-0 text-[9.5px] font-semibold uppercase tracking-wide text-[color:var(--text-muted)]">
+                  {t('botLeverageShort')}
+                </span>
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+                  {marginLeverageOptions(maxLeverage).map((opt) => {
+                    const active = botLeverage === opt;
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        disabled={bot.active}
+                        aria-pressed={active}
+                        onClick={() => updateConfig({ leverage: opt })}
+                        className={`num h-6 shrink-0 rounded-md border px-1.5 font-mono text-[10px] font-bold transition disabled:opacity-45 ${
+                          active
+                            ? 'border-transparent bg-[color:var(--accent)] text-[color:var(--accent-ink)]'
+                            : 'border-[color:var(--border-subtle)] bg-[color:var(--bg-canvas)] text-[color:var(--text-secondary)] hover:border-[color:var(--accent)]'
+                        }`}
+                      >
+                        {opt}x
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {bot.strategy === 'margin' && !marginAvailable && (
+              <p className="mt-1 text-[10px] font-semibold text-[color:var(--negative)]">
+                {t('botMarginDisabled')}
+              </p>
+            )}
+
             {/* Horizon */}
-            <div className="mb-4">
-              <label className="mb-2 block text-[11px] font-semibold text-[color:var(--text-secondary)]">
+            <div
+              className="mt-1 flex items-center gap-1.5 sm:mt-1.5"
+              role="group"
+              aria-label={t('botHorizon')}
+            >
+              <span className="shrink-0 text-[9.5px] font-semibold uppercase tracking-wide text-[color:var(--text-muted)]">
                 {t('botHorizon')}
-              </label>
-              <div className={`grid gap-1.5 ${horizonColsClass}`}>
+              </span>
+              <div className={`grid min-w-0 flex-1 gap-0.5 sm:gap-1 ${horizonColsClass}`}>
                 {availableHorizons.map((sec) => {
                   const active = bot.horizonSec === sec;
                   return (
@@ -585,8 +660,9 @@ export default function BotPage() {
                       key={sec}
                       type="button"
                       disabled={bot.active}
+                      aria-pressed={active}
                       onClick={() => updateConfig({ horizonSec: sec })}
-                      className={`num h-9 rounded-lg text-[11px] font-medium disabled:opacity-60 ${
+                      className={`num h-6 min-w-0 truncate rounded-md px-0.5 text-[9px] font-semibold leading-none disabled:opacity-60 sm:h-7 sm:rounded-lg sm:text-[10px] ${
                         active
                           ? 'bg-[color:var(--accent)] text-[color:var(--accent-ink)]'
                           : 'bg-[color:var(--bg-canvas)] text-[color:var(--text-secondary)] hover:bg-[color:var(--bg-hover)]'
@@ -599,57 +675,24 @@ export default function BotPage() {
               </div>
             </div>
 
-            {/* Stake, Threshold, Max Trades */}
-            <div className="mb-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <div className="mb-1.5 flex items-center justify-between gap-1">
-                  <label className="text-[11px] font-semibold text-[color:var(--text-secondary)]">
-                    {bot.strategy === 'margin' ? t('botStakeMargin') : t('botStake')} ({displayCode})
-                  </label>
-                  <span className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      disabled={bot.active || !minInfo.ready}
-                      onClick={() =>
-                        updateConfig({
-                          stake:
-                            displayCode === 'MGA'
-                              ? String(Math.ceil(minInfo.minStakeDisplay))
-                              : minInfo.minStakeDisplay.toFixed(minStakeDecimals),
-                        })
-                      }
-                      className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[color:var(--accent)] hover:bg-[color:var(--accent-soft)] disabled:opacity-45"
-                    >
-                      Min
-                    </button>
-                    {[2, 5].map((mult) => (
-                      <button
-                        key={mult}
-                        type="button"
-                        disabled={bot.active || !minInfo.ready}
-                        aria-label={`Stake ×${mult}`}
-                        onClick={() =>
-                          updateConfig({
-                            stake:
-                              displayCode === 'MGA'
-                                ? String(Math.ceil(minInfo.minStakeDisplay * mult))
-                                : (minInfo.minStakeDisplay * mult).toFixed(minStakeDecimals),
-                          })
-                        }
-                        className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[color:var(--accent)] hover:bg-[color:var(--accent-soft)] disabled:opacity-45"
-                      >
-                        ×{mult}
-                      </button>
-                    ))}
-                  </span>
-                </div>
+            {/* Stake */}
+            <div className="mt-1 sm:mt-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="truncate text-[9.5px] font-semibold uppercase tracking-wide text-[color:var(--text-muted)]">
+                  {bot.strategy === 'margin' ? t('botStakeMargin') : t('botStake')} ({displayCode})
+                </label>
+                <span className="num shrink-0 font-mono text-[9.5px] text-[color:var(--text-muted)]">
+                  min {minStakeFormatted}
+                </span>
+              </div>
+              <div className="mt-1 flex items-center gap-1">
                 <input
                   type="text"
                   inputMode="decimal"
                   disabled={bot.active}
                   value={bot.stake}
                   onChange={(event) => updateConfig({ stake: event.target.value })}
-                  className={`field num font-mono text-[13px] disabled:opacity-60 ${
+                  className={`field-sm num min-w-0 flex-1 font-mono text-[12px] disabled:opacity-60 ${
                     stakeInvalid && siteLoaded
                       ? '!border-[color:var(--negative)]'
                       : ''
@@ -657,16 +700,90 @@ export default function BotPage() {
                   placeholder={`Min : ${formatNumber(minInfo.minStakeDisplay, minStakeDecimals, language)}`}
                   aria-invalid={stakeInvalid && siteLoaded}
                 />
+                <button
+                  type="button"
+                  disabled={bot.active || !minInfo.ready}
+                  onClick={() =>
+                    updateConfig({
+                      stake:
+                        displayCode === 'MGA'
+                          ? String(Math.ceil(minInfo.minStakeDisplay))
+                          : minInfo.minStakeDisplay.toFixed(minStakeDecimals),
+                    })
+                  }
+                  className="h-8 shrink-0 rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)] px-2 text-[9.5px] font-bold text-[color:var(--accent)] transition hover:border-[color:var(--accent)] disabled:opacity-40"
+                >
+                  Min
+                </button>
+                {[2, 5].map((mult) => (
+                  <button
+                    key={mult}
+                    type="button"
+                    disabled={bot.active || !minInfo.ready}
+                    aria-label={`Stake ×${mult}`}
+                    onClick={() =>
+                      updateConfig({
+                        stake:
+                          displayCode === 'MGA'
+                            ? String(Math.ceil(minInfo.minStakeDisplay * mult))
+                            : (minInfo.minStakeDisplay * mult).toFixed(minStakeDecimals),
+                      })
+                    }
+                    className="h-8 shrink-0 rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)] px-2 text-[9.5px] font-bold text-[color:var(--accent)] transition hover:border-[color:var(--accent)] disabled:opacity-40"
+                  >
+                    ×{mult}
+                  </button>
+                ))}
               </div>
-              <div>
-                <label className="mb-1.5 block text-[11px] font-semibold text-[color:var(--text-secondary)]">
+              {stakeInvalid && siteLoaded ? (
+                <p className="mt-1 text-[9.5px] font-semibold leading-snug text-[color:var(--negative)]">
+                  {stakeValidation.error}
+                </p>
+              ) : (
+                <div className="mt-1 hidden items-center justify-between gap-2 text-[9.5px] leading-snug text-[color:var(--text-muted)] sm:flex">
+                  <span className="min-w-0 truncate">
+                    Minimum respecté{' '}
+                    {minInfo.isPairOverride ? (
+                      <span className="rounded bg-violet-500/15 px-1 py-0.5 text-[9px] font-semibold text-violet-300">
+                        {bot.base}/{bot.quote}
+                      </span>
+                    ) : (
+                      '(global)'
+                    )}
+                    {displayCode !== 'MGA' && (
+                      <span className="num font-mono">
+                        {' '}
+                        · ≈ {formatNumber(minInfo.effectiveMinMga, 0, language)} Ar
+                      </span>
+                    )}
+                  </span>
+                  {Number.isFinite(stakeValue) &&
+                    stakeValue > 0 &&
+                    stakeValidation.ok &&
+                    displayCode !== 'MGA' && (
+                      <span className="num shrink-0 font-mono">
+                        ≈ {formatNumber(stakeValidation.estimatedMga, 0, language)} Ar/trade
+                      </span>
+                    )}
+                </div>
+              )}
+            </div>
+
+            {/* Threshold + Max trades */}
+            <div className="mt-1 grid grid-cols-2 gap-1.5">
+              <label className="flex h-8 min-w-0 items-center gap-1.5 rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-canvas)] px-2 focus-within:border-[color:var(--accent)]">
+                <span
+                  title={t('botThreshold')}
+                  className="min-w-0 flex-1 truncate text-[9.5px] font-semibold text-[color:var(--text-muted)]"
+                >
                   {t('botThreshold')}
-                </label>
+                </span>
                 <select
                   value={bot.threshold}
                   disabled={bot.active}
+                  aria-label={t('botThreshold')}
                   onChange={(event) => updateConfig({ threshold: Number(event.target.value) })}
-                  className="field num font-mono text-[13px] disabled:opacity-60"
+                  className="num h-full shrink-0 cursor-pointer bg-transparent font-mono text-[11px] font-bold text-[color:var(--text-primary)] outline-none disabled:opacity-50"
                 >
                   {THRESHOLDS.map((value) => (
                     <option key={value} value={value}>
@@ -674,16 +791,20 @@ export default function BotPage() {
                     </option>
                   ))}
                 </select>
-              </div>
-              <div>
-                <label className="mb-1.5 block text-[11px] font-semibold text-[color:var(--text-secondary)]">
+              </label>
+              <label className="flex h-8 min-w-0 items-center gap-1.5 rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-canvas)] px-2 focus-within:border-[color:var(--accent)]">
+                <span
+                  title={t('botMaxTrades')}
+                  className="min-w-0 flex-1 truncate text-[9.5px] font-semibold text-[color:var(--text-muted)]"
+                >
                   {t('botMaxTrades')}
-                </label>
+                </span>
                 <select
                   value={bot.maxTrades}
                   disabled={bot.active}
+                  aria-label={t('botMaxTrades')}
                   onChange={(event) => updateConfig({ maxTrades: Number(event.target.value) })}
-                  className="field num font-mono text-[13px] disabled:opacity-60"
+                  className="num h-full shrink-0 cursor-pointer bg-transparent font-mono text-[11px] font-bold text-[color:var(--text-primary)] outline-none disabled:opacity-50"
                 >
                   {MAX_TRADES.map((value) => (
                     <option key={value} value={value}>
@@ -691,74 +812,16 @@ export default function BotPage() {
                     </option>
                   ))}
                 </select>
-              </div>
+              </label>
             </div>
 
-            {/* Minimum price enforcement info */}
-            <div
-              className="mb-4 rounded-lg border px-3 py-2 text-[11px]"
-              style={{
-                borderColor:
-                  stakeInvalid && siteLoaded
-                    ? 'color-mix(in srgb, var(--negative) 40%, transparent)'
-                    : 'var(--border-subtle)',
-                background:
-                  stakeInvalid && siteLoaded
-                    ? 'color-mix(in srgb, var(--negative) 8%, transparent)'
-                    : 'var(--bg-canvas)',
-              }}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[color:var(--text-secondary)]">
-                  Prix minimum respecté{' '}
-                  {minInfo.isPairOverride ? (
-                    <span className="ml-1 rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-violet-300">
-                      {bot.base}/{bot.quote}
-                    </span>
-                  ) : (
-                    <span className="ml-1 text-[10px] text-[color:var(--text-muted)]">(global)</span>
-                  )}
-                </span>
-                <span className="num font-mono font-bold text-[color:var(--text-primary)]">
-                  {minStakeFormatted}
-                  {displayCode !== 'MGA' && (
-                    <span className="ml-1 font-normal text-[color:var(--text-muted)]">
-                      (≈ {formatNumber(minInfo.effectiveMinMga, 0, language)} Ar)
-                    </span>
-                  )}
-                </span>
-              </div>
-              {stakeInvalid && siteLoaded ? (
-                <p className="mt-1 font-semibold text-[color:var(--negative)]">
-                  {stakeValidation.error}
-                </p>
-              ) : (
-                Number.isFinite(stakeValue) &&
-                stakeValue > 0 &&
-                stakeValidation.ok &&
-                displayCode !== 'MGA' && (
-                  <p className="num mt-1 text-[10.5px] text-[color:var(--text-muted)]">
-                    ≈ {formatNumber(stakeValidation.estimatedMga, 0, language)} Ar par trade
-                  </p>
-                )
-              )}
-              {minInfo.governedByBaseMicro && (
-                <p className="mt-1 text-[10.5px] text-[color:var(--text-muted)]">
-                  Fixé par la quantité minimale de base ({(minInfo.minBaseMicro / 1_000_000).toLocaleString('fr-FR', { maximumFractionDigits: 6 })} {bot.base}).
-                </p>
-              )}
-            </div>
-            <p className="mb-4 mt-2 text-[10.5px] leading-snug text-[color:var(--text-muted)]">
-              {t('botStakeAdaptiveNote')}
-            </p>
-
-            {/* Start/Stop button */}
-            <div className="flex items-center gap-2">
+            {/* Start/Stop + reset */}
+            <div className="mt-1 flex items-center gap-1.5 sm:mt-1.5">
               <button
                 type="button"
                 disabled={!bot.active && !canStart}
                 onClick={() => void handleToggleBot()}
-                className={`flex h-11 flex-1 items-center justify-center gap-2 rounded-lg text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-45 ${
+                className={`flex h-8 flex-1 items-center justify-center gap-2 rounded-lg text-[11.5px] font-bold disabled:cursor-not-allowed disabled:opacity-45 ${
                   bot.active
                     ? 'bg-[color:var(--negative)] text-white'
                     : 'bg-[color:var(--accent)] text-[color:var(--accent-ink)]'
@@ -770,33 +833,41 @@ export default function BotPage() {
                 type="button"
                 onClick={resetSession}
                 disabled={bot.active}
-                className="h-11 shrink-0 rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)] px-4 text-[13px] font-semibold text-[color:var(--text-secondary)] hover:bg-[color:var(--bg-hover)] disabled:opacity-45"
+                className="h-8 shrink-0 rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)] px-3 text-[10.5px] font-semibold text-[color:var(--text-secondary)] hover:bg-[color:var(--bg-hover)] disabled:opacity-45"
               >
                 {t('botReset')}
               </button>
             </div>
           </section>
 
-          {/* Status panel */}
-          <section className="panel p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-[11px] font-semibold text-[color:var(--text-muted)]">{t('botTrades')}</p>
-                <p className="num font-mono text-[18px] font-black text-[color:var(--text-primary)]">
+          {/* Compact status strip */}
+          <section className="panel px-2.5 py-1 sm:py-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                <span className="shrink-0 text-[9.5px] font-semibold uppercase tracking-wide text-[color:var(--text-muted)]">
+                  {t('botTrades')}
+                </span>
+                <span className="num shrink-0 font-mono text-[13px] font-black text-[color:var(--text-primary)]">
                   {bot.tradesCount}/{bot.maxTrades}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-[11px] font-semibold text-[color:var(--text-muted)]">{t('botLastSignal')}</p>
+                </span>
+                <span className="h-3 w-px shrink-0 bg-[color:var(--border-subtle)]" aria-hidden />
                 {bot.lastSignal ? (
-                  <p className="num font-mono text-[14px] font-bold" style={{ color: directionColor }}>
-                    {bot.lastSignal.direction === 'up' ? '↗' : bot.lastSignal.direction === 'down' ? '↘' : '→'} {bot.lastSignal.confidence}%
-                    <span className="ml-1.5 text-[10.5px] font-semibold text-[color:var(--text-muted)]">
+                  <span
+                    className="num block min-w-0 flex-1 truncate font-mono text-[10.5px] font-bold"
+                    style={{ color: directionColor }}
+                  >
+                    {bot.lastSignal.direction === 'up'
+                      ? '↗'
+                      : bot.lastSignal.direction === 'down'
+                        ? '↘'
+                        : '→'}{' '}
+                    {bot.lastSignal.confidence}%
+                    <span className="ml-1 font-semibold text-[color:var(--text-muted)]">
                       ({bot.lastSignal.predictedChangePct >= 0 ? '+' : ''}
                       {bot.lastSignal.predictedChangePct.toFixed(2)}%)
                     </span>
                     {bot.lastSignal.strategy && (
-                      <span className="block text-[9.5px] font-semibold text-[color:var(--text-muted)]">
+                      <span className="ml-1 text-[color:var(--text-muted)]">
                         {bot.lastSignal.strategy === 'margin'
                           ? `${t('strategyMargin')}${
                               bot.lastSignal.action === 'sell'
@@ -808,58 +879,136 @@ export default function BotPage() {
                           : t('strategySpot')}
                       </span>
                     )}
-                  </p>
+                  </span>
                 ) : (
-                  <p className="text-[12px] text-[color:var(--text-muted)]">—</p>
+                  <span className="text-[10.5px] text-[color:var(--text-muted)]">—</span>
                 )}
               </div>
+              {bot.active && countdownSec !== null && (
+                <span className="num shrink-0 font-mono text-[10px] font-semibold text-[color:var(--text-muted)]">
+                  {countdownSec}s
+                </span>
+              )}
             </div>
-            <div className="mt-3 flex items-center justify-between gap-2 text-[11px] text-[color:var(--text-secondary)]">
-              <span className="flex items-center gap-1.5">
+            <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] leading-snug text-[color:var(--text-secondary)]">
+              <span className="flex min-w-0 items-center gap-1.5">
                 {analyzing && (
-                  <span className="h-3 w-3 animate-spin rounded-full border-2 border-[color:var(--border-strong)] border-t-[color:var(--accent)]" />
+                  <span className="h-2.5 w-2.5 shrink-0 animate-spin rounded-full border-2 border-[color:var(--border-strong)] border-t-[color:var(--accent)]" />
                 )}
-                {bot.active ? bot.status || t('botRunningNote') : t('botIdleNote')}
+                <span className="truncate">
+                  {bot.active ? bot.status || t('botRunningNote') : t('botIdleNote')}
+                </span>
               </span>
-              <span className="num shrink-0 font-mono text-[10.5px] text-[color:var(--text-muted)]">
-                {bot.active && countdownSec !== null && !analyzing
-                  ? `${countdownSec} s · `
-                  : ''}
-                {bot.base}/{bot.quote}
-              </span>
-            </div>
-            {bot.active && (
-              <button
-                type="button"
-                onClick={runNow}
-                disabled={analyzing}
-                className="mt-2.5 h-8 w-full rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-canvas)] text-[11px] font-semibold text-[color:var(--text-secondary)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--text-primary)] disabled:opacity-45"
-              >
-                {analyzing ? t('botStatusAnalyzing') : t('botRunNow')}
-              </button>
-            )}
-          </section>
-
-          {/* Activity log */}
-          <section className="panel p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <p className="text-[11px] font-semibold text-[color:var(--text-muted)]">{t('botActivity')}</p>
-              {bot.logs.length > 0 && (
+              {bot.active && (
                 <button
                   type="button"
-                  onClick={clearLogs}
-                  className="text-[10px] text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)]"
+                  onClick={runNow}
+                  disabled={analyzing}
+                  className="h-6 shrink-0 whitespace-nowrap rounded-md border border-[color:var(--border-subtle)] bg-[color:var(--bg-canvas)] px-2 text-[9.5px] font-semibold text-[color:var(--text-secondary)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--text-primary)] disabled:opacity-45"
                 >
-                  {t('botReset')}
+                  {analyzing ? t('botStatusAnalyzing') : t('botRunNow')}
                 </button>
               )}
             </div>
+          </section>
+        </div>
+      )}
+
+      {/* Bot help popup */}
+      {helpOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('aiHelpTitle')}
+        >
+          <button
+            type="button"
+            aria-label={t('wClose')}
+            onClick={() => setHelpOpen(false)}
+            className="absolute inset-0 bg-black/55 backdrop-blur-[2px]"
+          />
+          <div className="rise relative z-10 max-h-[85vh] w-full max-w-[400px] overflow-y-auto rounded-2xl border border-[color:var(--border-strong)] bg-[color:var(--bg-surface)] p-4 shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setHelpOpen(false)}
+              aria-label={t('wClose')}
+              className="absolute right-2.5 top-2.5 grid h-7 w-7 place-items-center rounded-full border border-[color:var(--border-subtle)] bg-[color:var(--bg-canvas)] text-[color:var(--text-secondary)] transition hover:text-[color:var(--text-primary)]"
+            >
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+            <p className="pr-8 text-[13px] font-black text-[color:var(--text-primary)]">
+              {t('botTitle')}
+            </p>
+            <p className="mt-1 text-[11.5px] leading-snug text-[color:var(--text-secondary)]">
+              {t('botSubtitle')}
+            </p>
+            <div className="mt-3 space-y-2 border-t border-[color:var(--border-subtle)] pt-3 text-[11px] leading-snug text-[color:var(--text-secondary)]">
+              <p>• {t('guideS5Body')}</p>
+              <p>• {t('botStakeAdaptiveNote')}</p>
+              {marginAvailable && (
+                <p>• {tf('botLeverageNote', { leverage: botLeverage, max: maxLeverage })}</p>
+              )}
+              <p>• {t('botWarning')}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Activity log popup */}
+      {activityOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('botActivity')}
+        >
+          <button
+            type="button"
+            aria-label={t('wClose')}
+            onClick={() => setActivityOpen(false)}
+            className="absolute inset-0 bg-black/55 backdrop-blur-[2px]"
+          />
+          <div className="rise relative z-10 flex max-h-[82vh] w-full max-w-[400px] flex-col rounded-2xl border border-[color:var(--border-strong)] bg-[color:var(--bg-surface)] p-4 shadow-2xl">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-[12px] font-bold text-[color:var(--text-primary)]">
+                {t('botActivity')}
+              </p>
+              <div className="flex items-center gap-1.5">
+                {bot.logs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearLogs}
+                    className="rounded px-1.5 py-1 text-[10px] font-semibold text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)]"
+                  >
+                    {t('botReset')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setActivityOpen(false)}
+                  aria-label={t('wClose')}
+                  className="grid h-7 w-7 place-items-center rounded-full border border-[color:var(--border-subtle)] bg-[color:var(--bg-canvas)] text-[color:var(--text-secondary)] transition hover:text-[color:var(--text-primary)]"
+                >
+                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+                    <path d="M6 6l12 12M18 6L6 18" />
+                  </svg>
+                </button>
+              </div>
+            </div>
             {bot.logs.length === 0 ? (
-              <p className="text-center text-[11px] text-[color:var(--text-muted)]">{t('botNoActivity')}</p>
+              <p className="py-4 text-center text-[11px] text-[color:var(--text-muted)]">
+                {t('botNoActivity')}
+              </p>
             ) : (
-              <ul className="max-h-[220px] space-y-2 overflow-y-auto text-[11px]">
+              <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 text-[11px]">
                 {bot.logs.slice(0, 15).map((log) => (
-                  <li key={log.id} className="flex items-start gap-2 text-[color:var(--text-secondary)]">
+                  <li
+                    key={log.id}
+                    className="flex items-start gap-2 text-[color:var(--text-secondary)]"
+                  >
                     <span
                       className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full"
                       style={{
@@ -873,13 +1022,16 @@ export default function BotPage() {
                     />
                     <span className="flex-1 break-words">{log.text}</span>
                     <span className="num shrink-0 text-[9px] text-[color:var(--text-muted)]">
-                      {new Date(log.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      {new Date(log.at).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
                     </span>
                   </li>
                 ))}
               </ul>
             )}
-          </section>
+          </div>
         </div>
       )}
     </main>

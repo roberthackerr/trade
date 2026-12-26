@@ -655,6 +655,48 @@ select.field {
   cursor: pointer;
 }
 
+/* Compact form control for dense mobile panels */
+.field-sm {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.field-sm:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.field-sm::placeholder {
+  color: var(--text-muted);
+}
+
+select.field-sm {
+  cursor: pointer;
+}
+
+/* Bot chart: fills the remaining mobile screen height without scrolling */
+.bot-chart-frame {
+  height: clamp(120px, calc(100vh - 610px), 380px);
+  height: clamp(120px, calc(100dvh - 610px), 380px);
+}
+
+@media (min-width: 640px) {
+  .bot-chart-frame {
+    height: 380px;
+  }
+}
+
 .field-label {
   display: block;
   margin-bottom: 7px;

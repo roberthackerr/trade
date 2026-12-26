@@ -203,7 +203,7 @@ export default function NotificationBell() {
         aria-label={t('notifications')}
         aria-expanded={open}
         title={t('notifications')}
-        className={`relative grid h-9 w-9 place-items-center rounded-lg border transition ${
+        className={`relative grid h-8 w-8 place-items-center rounded-lg border transition sm:h-9 sm:w-9 ${
           open
             ? 'border-[color:var(--accent)] bg-[color:var(--accent-soft)] text-[color:var(--accent)]'
             : 'border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)] text-[color:var(--text-secondary)] hover:border-[color:var(--border-strong)] hover:text-[color:var(--text-primary)]'

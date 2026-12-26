@@ -159,7 +159,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       <div className="app-bottom-pad">{children}</div>
 
       {/* Minimal footer */}
-      <footer className="border-t border-[color:var(--border-subtle)] bg-[color:var(--bg-surface)]">
+      <footer className="hidden border-t border-[color:var(--border-subtle)] bg-[color:var(--bg-surface)] md:block">
         <div className="mx-auto flex max-w-[1240px] flex-col items-start justify-between gap-3 px-4 py-5 sm:flex-row sm:items-center sm:px-6">
           <p className="max-w-md text-[11px] leading-relaxed text-[color:var(--text-muted)]">
             {t('disclaimer')}

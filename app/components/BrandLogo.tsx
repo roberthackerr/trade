@@ -33,7 +33,7 @@ export function BrandWordmark({ compact = false }: { compact?: boolean }) {
         NRB<span className="text-[color:var(--accent)]">Trade</span>
       </span>
       {!compact && (
-        <span className="rounded-full bg-[color:var(--accent-soft)] px-1.5 py-0.5 align-middle text-[8px] font-black uppercase tracking-[0.14em] text-[color:var(--accent)]">
+        <span className="hidden rounded-full bg-[color:var(--accent-soft)] px-1.5 py-0.5 align-middle text-[8px] font-black uppercase tracking-[0.14em] text-[color:var(--accent)] sm:inline-block">
           Master
         </span>
       )}

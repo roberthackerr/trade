@@ -2521,7 +2521,11 @@ export default function LiveChart({
                 aria-expanded={helpOpen}
                 aria-label={`${t('aiHelp')} — ${base}/${quote} · ${resolutionLabel}`}
                 title={t('aiHelp')}
-                className={`absolute left-2.5 top-[94px] z-20 grid h-8 w-8 place-items-center rounded-full border shadow-lg backdrop-blur transition sm:top-[100px] ${
+                className={`absolute z-20 grid place-items-center rounded-full border shadow-lg backdrop-blur transition ${
+                  embedded
+                    ? 'left-1.5 top-1.5 h-7 w-7'
+                    : 'left-2.5 top-[94px] h-8 w-8 sm:top-[100px]'
+                } ${
                   helpOpen
                     ? 'border-transparent bg-[color:var(--accent)] text-[color:var(--accent-ink)]'
                     : 'border-[color:var(--border-subtle)] bg-[color:var(--bg-surface)]/92 text-[color:var(--accent)] hover:border-[color:var(--accent)]'
@@ -2734,7 +2738,11 @@ export default function LiveChart({
             aria-label={t('chartSettings')}
             title={t('chartSettings')}
             aria-expanded={settingsOpen}
-            className={`absolute right-3 top-[102px] z-20 grid h-8 w-8 place-items-center rounded-full border backdrop-blur transition ${
+            className={`absolute z-20 grid place-items-center rounded-full border backdrop-blur transition ${
+              embedded
+                ? 'right-1.5 top-1.5 h-7 w-7'
+                : 'right-3 top-[102px] h-8 w-8'
+            } ${
               settingsOpen
                 ? 'border-transparent bg-[color:var(--accent)] text-[color:var(--accent-ink)]'
                 : 'border-[color:var(--border-subtle)] bg-[color:var(--bg-surface)]/85 text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)]'
@@ -2748,7 +2756,13 @@ export default function LiveChart({
           </button>
 
           {/* Drawing tools (horizontal + trend lines, saved per pair) */}
-          <div className="absolute left-3 top-[136px] z-20 flex flex-col gap-1">
+          <div
+            className={
+              embedded
+                ? 'absolute left-1/2 top-1.5 z-20 flex -translate-x-1/2 flex-row items-center gap-1'
+                : 'absolute left-3 top-[136px] z-20 flex flex-col gap-1'
+            }
+          >
             {(
               [
                 {
@@ -2792,7 +2806,9 @@ export default function LiveChart({
                   setDrawTool(tool.id);
                   if (tool.id !== 'trend') setPendingPoint(null);
                 }}
-                className={`grid h-8 w-8 place-items-center rounded-full border backdrop-blur transition ${
+                className={`grid place-items-center rounded-full border backdrop-blur transition ${
+                  embedded ? 'h-7 w-7' : 'h-8 w-8'
+                } ${
                   drawTool === tool.id
                     ? 'border-transparent bg-[color:var(--accent)] text-[color:var(--accent-ink)]'
                     : 'border-[color:var(--border-subtle)] bg-[color:var(--bg-surface)]/85 text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)]'
@@ -2810,7 +2826,9 @@ export default function LiveChart({
                   setDrawings([]);
                   setPendingPoint(null);
                 }}
-                className="grid h-8 w-8 place-items-center rounded-full border border-[color:var(--border-subtle)] bg-[color:var(--bg-surface)]/85 text-[color:var(--negative)] backdrop-blur transition hover:bg-[color:var(--negative-soft)]"
+                className={`grid place-items-center rounded-full border border-[color:var(--border-subtle)] bg-[color:var(--bg-surface)]/85 text-[color:var(--negative)] backdrop-blur transition hover:bg-[color:var(--negative-soft)] ${
+                  embedded ? 'h-7 w-7' : 'h-8 w-8'
+                }`}
               >
                 <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M4 7h16M9.5 7V5h5v2m-7 0l1 13h7l1-13M10 11v5M14 11v5" />

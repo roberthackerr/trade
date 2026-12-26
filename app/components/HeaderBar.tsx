@@ -134,10 +134,10 @@ export default function HeaderBar() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-[color:var(--border-subtle)] bg-[color:var(--bg-canvas)]/90 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
         {/* Brand */}
-        <a href="/" className="flex shrink-0 items-center gap-3 no-underline">
-          <BrandLogo className="h-9 w-9" />
+        <a href="/" className="flex shrink-0 items-center gap-2 no-underline sm:gap-3">
+          <BrandLogo className="h-8 w-8 sm:h-9 sm:w-9" />
           <span className="leading-tight">
             <span className="block text-[15px] font-semibold tracking-[0.02em] text-[color:var(--text-primary)]">
               <BrandWordmark />
@@ -168,7 +168,7 @@ export default function HeaderBar() {
         </nav>
 
         {/* Controls */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1 sm:gap-2">
           {user?.demo_mode === 1 && (
             <a
               href="/settings"
@@ -189,7 +189,7 @@ export default function HeaderBar() {
             href="/settings"
             aria-label={t('navSettings')}
             title={t('navSettings')}
-            className="grid h-9 w-9 place-items-center rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)] text-[color:var(--text-secondary)] no-underline transition hover:border-[color:var(--border-strong)] hover:text-[color:var(--text-primary)]"
+            className="grid h-8 w-8 place-items-center rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)] text-[color:var(--text-secondary)] no-underline transition hover:border-[color:var(--border-strong)] hover:text-[color:var(--text-primary)] sm:h-9 sm:w-9"
           >
             <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="3" />
@@ -201,7 +201,7 @@ export default function HeaderBar() {
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? 'Activer le thème clair' : 'Activer le thème sombre'}
             title={theme === 'dark' ? 'Thème clair' : 'Thème sombre'}
-            className="grid h-9 w-9 place-items-center rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)] text-[color:var(--text-secondary)] transition hover:border-[color:var(--border-strong)] hover:text-[color:var(--text-primary)]"
+            className="grid h-8 w-8 place-items-center rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)] text-[color:var(--text-secondary)] transition hover:border-[color:var(--border-strong)] hover:text-[color:var(--text-primary)] sm:h-9 sm:w-9"
           >
             {theme === 'dark' ? (
               <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -224,7 +224,7 @@ export default function HeaderBar() {
                   type="button"
                   onClick={() => setLanguage(item.code)}
                   aria-pressed={active}
-                  className={`rounded-md px-2 py-1.5 text-[11px] font-semibold tracking-wide transition ${
+                  className={`rounded-md px-1.5 py-1 text-[10px] font-semibold tracking-wide transition sm:px-2 sm:py-1.5 sm:text-[11px] ${
                     active
                       ? 'bg-[color:var(--text-primary)] text-[color:var(--bg-canvas)]'
                       : 'text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)]'
@@ -269,7 +269,7 @@ export default function HeaderBar() {
       </div>
 
       {/* Rate ticker — tap a rate to open its chart page */}
-      <div className="border-t border-[color:var(--border-subtle)] bg-[color:var(--bg-surface)]">
+      <div className={`${path === '/bot' ? 'hidden sm:block' : ''} border-t border-[color:var(--border-subtle)] bg-[color:var(--bg-surface)]`}>
         <div className="mx-auto flex max-w-[1240px] items-center gap-1 px-2 sm:px-5">
           <div className="flex flex-1 items-center gap-1 overflow-x-auto py-1.5 no-scrollbar">
             {([
