@@ -274,6 +274,16 @@ export async function closeLeveragePosition(input: {
   if (row.status !== 'open') {
     return { ok: false, status: 409, error: 'Cette position est déjà clôturée.' };
   }
+  const reason = input.reason ?? 'manual';
+  // Margin positions are locked for their whole timed run: users cannot
+  // cancel them early, only automatic expiry or liquidation can close them.
+  if (reason === 'manual' && row.expires_at !== null) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'Position Margin verrouillée : attendez la fin du chrono.',
+    };
+  }
   if (!input.snapshot) {
     return { ok: false, status: 502, error: 'Cours indisponible, réessayez dans un instant.' };
   }
@@ -309,7 +319,6 @@ export async function closeLeveragePosition(input: {
       : exitQuoteMicro - BigInt(row.notional_micro);
   const rawEquityMicro = BigInt(row.margin_micro) + pnlQuoteMicro;
   const settleMicro = rawEquityMicro > BigInt(0) ? rawEquityMicro : BigInt(0);
-  const reason = input.reason ?? 'manual';
   // A stop-out triggered by the maintenance threshold keeps the remaining
   // margin but is still recorded as a liquidation (not a voluntary close).
   const liquidated = reason === 'liquidation' || settleMicro <= BigInt(0);

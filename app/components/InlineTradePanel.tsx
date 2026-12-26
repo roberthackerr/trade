@@ -1535,15 +1535,17 @@ export default function InlineTradePanel({
                       ⏱ {formatCountdown(rem, language)}
                     </span>
                   )}
-                  <button
-                    type="button"
-                    disabled={closingId !== null}
-                    onClick={() => void closeLeverage(pos.id)}
-                    aria-label="Clôturer"
-                    className="grid h-4 w-4 place-items-center rounded-full bg-[color:var(--negative)]/15 text-[10px] font-bold text-[color:var(--negative)] disabled:opacity-40"
-                  >
-                    ✕
-                  </button>
+                  {pos.expiresAt === null && (
+                    <button
+                      type="button"
+                      disabled={closingId !== null}
+                      onClick={() => void closeLeverage(pos.id)}
+                      aria-label="Clôturer"
+                      className="grid h-4 w-4 place-items-center rounded-full bg-[color:var(--negative)]/15 text-[10px] font-bold text-[color:var(--negative)] disabled:opacity-40"
+                    >
+                      ✕
+                    </button>
+                  )}
                 </span>
               );
             })}

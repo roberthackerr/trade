@@ -1430,14 +1430,16 @@ export default function WalletPanel() {
                         ⏱ {formatCountdown(remaining, language)}
                       </span>
                     )}
-                    <button
-                      type="button"
-                      disabled={closingPositionId !== null || busy}
-                      onClick={() => void closeLeverage(pos.id)}
-                      className="btn btn-secondary btn-sm disabled:opacity-50"
-                    >
-                      {closingPositionId === pos.id ? 'Clôture…' : 'Clôturer'}
-                    </button>
+                    {pos.expiresAt === null && (
+                      <button
+                        type="button"
+                        disabled={closingPositionId !== null || busy}
+                        onClick={() => void closeLeverage(pos.id)}
+                        className="btn btn-secondary btn-sm disabled:opacity-50"
+                      >
+                        {closingPositionId === pos.id ? 'Clôture…' : 'Clôturer'}
+                      </button>
+                    )}
                   </div>
                 </li>
               );
