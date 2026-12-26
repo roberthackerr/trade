@@ -39,6 +39,15 @@ type AiStatus = {
   access: { active: boolean; expiresAt: number | null };
 };
 
+type BotStats = {
+  realizedPnlMga: number;
+  tradesCount: number;
+  spotTradesCount: number;
+  leverageTradesCount: number;
+  openPositions: number;
+  demo: boolean;
+};
+
 const DEFAULT_HORIZONS = [15, 60, 300, 900, 3600];
 const THRESHOLDS = [50, 60, 70, 80, 90, 95];
 const MAX_TRADES = [1, 3, 5, 10, 20, 50];
@@ -72,6 +81,7 @@ export default function BotPage() {
   } = useBot();
 
   const [status, setStatus] = useState<AiStatus | null>(null);
+  const [stats, setStats] = useState<BotStats | null>(null);
   const [signedOut, setSignedOut] = useState(false);
   const [mgaBalance, setMgaBalance] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -133,9 +143,45 @@ export default function BotPage() {
     }
   }, []);
 
+  const loadStats = useCallback(async () => {
+    try {
+      const response = await fetch(`${API_BASE_PATH}/api/bot/stats`, { cache: 'no-store' });
+      if (!response.ok) return;
+      const data = (await response.json()) as BotStats;
+      if (typeof data?.realizedPnlMga === 'number' && typeof data?.tradesCount === 'number') {
+        setStats(data);
+      }
+    } catch {
+      // Keep the last known figures; the next refresh will retry.
+    }
+  }, []);
+
   useEffect(() => {
     void loadStatus();
-  }, [loadStatus]);
+    void loadStats();
+  }, [loadStatus, loadStats]);
+
+  useEffect(() => {
+    const refresh = () => void loadStats();
+    const onDemoChange = () => {
+      setStats(null);
+      void loadStats();
+    };
+    window.addEventListener('focus', refresh);
+    window.addEventListener('arx-notifications-refresh', refresh);
+    window.addEventListener('arx-demo-mode-changed', onDemoChange);
+    const id = window.setInterval(refresh, 20000);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('arx-notifications-refresh', refresh);
+      window.removeEventListener('arx-demo-mode-changed', onDemoChange);
+    };
+  }, [loadStats]);
+
+  useEffect(() => {
+    if (bot.tradesCount > 0) void loadStats();
+  }, [bot.tradesCount, loadStats]);
 
   useEffect(() => {
     if (status?.access.active === false && bot.active) stop();
@@ -286,6 +332,22 @@ export default function BotPage() {
       : bot.lastSignal?.direction === 'down'
         ? 'var(--negative)'
         : 'var(--accent)';
+
+  const realizedPnl = stats?.realizedPnlMga ?? null;
+  const realizedPnlColor =
+    realizedPnl === null || realizedPnl === 0
+      ? 'var(--text-muted)'
+      : realizedPnl > 0
+        ? 'var(--positive)'
+        : 'var(--negative)';
+  const realizedPnlLabel =
+    realizedPnl === null
+      ? '—'
+      : `${realizedPnl > 0 ? '+' : realizedPnl < 0 ? '−' : ''}${formatNumber(
+          Math.abs(realizedPnl),
+          0,
+          language,
+        )} Ar`;
 
   const horizonColsClass =
     availableHorizons.length <= 4
@@ -844,12 +906,49 @@ export default function BotPage() {
           <section className="panel px-2.5 py-1 sm:py-1.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                <span className="shrink-0 text-[9.5px] font-semibold uppercase tracking-wide text-[color:var(--text-muted)]">
+                <span
+                  title={t('botRealGainHint')}
+                  className="shrink-0 text-[9.5px] font-semibold uppercase tracking-wide text-[color:var(--text-muted)]"
+                >
+                  {t('botRealGain')}
+                </span>
+                <span
+                  title={t('botRealGainHint')}
+                  className="num shrink-0 font-mono text-[12px] font-black"
+                  style={{ color: realizedPnlColor }}
+                >
+                  {realizedPnlLabel}
+                </span>
+                <span className="h-3 w-px shrink-0 bg-[color:var(--border-subtle)]" aria-hidden />
+                <span
+                  title={t('botTotalTrades')}
+                  className="shrink-0 text-[9.5px] font-semibold uppercase tracking-wide text-[color:var(--text-muted)]"
+                >
                   {t('botTrades')}
                 </span>
-                <span className="num shrink-0 font-mono text-[13px] font-black text-[color:var(--text-primary)]">
-                  {bot.tradesCount}/{bot.maxTrades}
+                <span
+                  title={t('botTotalTrades')}
+                  className="num shrink-0 font-mono text-[12px] font-black text-[color:var(--text-primary)]"
+                >
+                  {stats ? stats.tradesCount : '—'}
                 </span>
+                <span
+                  title={t('botSessionTrades')}
+                  className="num shrink-0 font-mono text-[9px] font-semibold text-[color:var(--text-muted)]"
+                >
+                  ({bot.tradesCount}/{bot.maxTrades})
+                </span>
+                {stats?.demo && (
+                  <span
+                    className="hidden shrink-0 rounded px-1 py-0.5 font-mono text-[8px] font-black uppercase tracking-wider sm:inline"
+                    style={{
+                      background: 'color-mix(in srgb, #f59e0b 18%, transparent)',
+                      color: '#f59e0b',
+                    }}
+                  >
+                    {t('demoBadge')}
+                  </span>
+                )}
                 <span className="h-3 w-px shrink-0 bg-[color:var(--border-subtle)]" aria-hidden />
                 {bot.lastSignal ? (
                   <span

@@ -247,6 +247,7 @@ const translations: Record<Language, Record<string, string>> = {
     signUp: 'Hamorona kaonty',
     myAccount: 'Kaontiko',
     signOut: 'Hivoaka',
+    userMenu: 'Menu mpampiasa',
 
     /* ---------- hero ---------- */
     heroEyebrow: 'NRBTrade Master · Taha mivantana',
@@ -706,6 +707,10 @@ const translations: Record<Language, Record<string, string>> = {
     botStart: 'Atombohy ny bot',
     botStop: 'Atsaharo ny bot',
     botTrades: 'Varotra',
+    botRealGain: 'Tombony tena',
+    botRealGainHint: 'Tombony tena azo tamin’ny varotra rehetra vita (Spot sy Margin voahidy).',
+    botTotalTrades: 'Varotra rehetra',
+    botSessionTrades: 'Session',
     botLastSignal: 'Famantarana farany',
     botActivity: 'Hetsika',
     botNoActivity: 'Tsy mbola misy hetsika.',
@@ -1010,6 +1015,7 @@ const translations: Record<Language, Record<string, string>> = {
     signUp: 'Créer un compte',
     myAccount: 'Mon compte',
     signOut: 'Se déconnecter',
+    userMenu: 'Menu utilisateur',
 
     /* ---------- hero ---------- */
     heroEyebrow: 'NRBTrade Master · Marchés en temps réel',
@@ -1469,6 +1475,10 @@ const translations: Record<Language, Record<string, string>> = {
     botStart: 'Démarrer le bot',
     botStop: 'Arrêter le bot',
     botTrades: 'Trades',
+    botRealGain: 'Gain réel',
+    botRealGainHint: 'Gain réalisé cumulé sur tous les trades clôturés (Spot et Margin).',
+    botTotalTrades: 'Trades totaux',
+    botSessionTrades: 'Session',
     botLastSignal: 'Dernier signal',
     botActivity: 'Activité',
     botNoActivity: 'Aucune activité pour le moment.',
@@ -1773,6 +1783,7 @@ const translations: Record<Language, Record<string, string>> = {
     signUp: 'Create account',
     myAccount: 'My account',
     signOut: 'Sign out',
+    userMenu: 'User menu',
 
     /* ---------- hero ---------- */
     heroEyebrow: 'NRBTrade Master · Live markets',
@@ -2232,6 +2243,10 @@ const translations: Record<Language, Record<string, string>> = {
     botStart: 'Start bot',
     botStop: 'Stop bot',
     botTrades: 'Trades',
+    botRealGain: 'Real gain',
+    botRealGainHint: 'Cumulative realized gain across all closed trades (Spot and Margin).',
+    botTotalTrades: 'Total trades',
+    botSessionTrades: 'Session',
     botLastSignal: 'Last signal',
     botActivity: 'Activity',
     botNoActivity: 'No activity yet.',

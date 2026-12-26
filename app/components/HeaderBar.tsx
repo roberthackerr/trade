@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLanguage, type Language } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { useMarket } from '../contexts/MarketContext';
@@ -56,6 +56,11 @@ export default function HeaderBar() {
   // undefined = still loading, null = signed out
   const [user, setUser] = useState<SessionUser | undefined>(undefined);
   const [path, setPath] = useState('/');
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+  const langMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setClock(getAntananarivoStatus());
@@ -118,11 +123,59 @@ export default function HeaderBar() {
       })
     : '—';
 
-  const languages: { code: Language; label: string }[] = [
-    { code: 'mg', label: 'MG' },
-    { code: 'fr', label: 'FR' },
-    { code: 'en', label: 'EN' },
+  useEffect(() => {
+    if (!userMenuOpen && !langMenuOpen) return;
+    const onPointerDown = (event: MouseEvent | TouchEvent) => {
+      const target = event.target as Node | null;
+      if (userMenuOpen && target && !userMenuRef.current?.contains(target)) {
+        setUserMenuOpen(false);
+      }
+      if (langMenuOpen && target && !langMenuRef.current?.contains(target)) {
+        setLangMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setUserMenuOpen(false);
+        setLangMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [userMenuOpen, langMenuOpen]);
+
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await fetch(`${API_BASE_PATH}/api/auth/logout`, {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
+    } catch {
+      // Even if the network hiccups, send the user to a clean signed-out page.
+    }
+    setUser(null);
+    setUserMenuOpen(false);
+    setSigningOut(false);
+    window.location.assign('/');
+  }
+
+  const languages: { code: Language; label: string; name: string }[] = [
+    { code: 'mg', label: 'MG', name: 'Malagasy' },
+    { code: 'fr', label: 'FR', name: 'Français' },
+    { code: 'en', label: 'EN', name: 'English' },
   ];
+  const avatarInitial =
+    user?.name.trim().charAt(0).toUpperCase() ||
+    user?.email.trim().charAt(0).toUpperCase() ||
+    'A';
 
   const navItems = [
     { href: '/', label: t('navHome'), match: '/' },
@@ -173,7 +226,7 @@ export default function HeaderBar() {
             <a
               href="/settings"
               title={t('demoActiveBanner')}
-              className="flex h-9 items-center gap-1.5 rounded-lg px-2 font-mono text-[10px] font-black uppercase tracking-wider no-underline transition"
+              className="hidden h-9 items-center gap-1.5 rounded-lg px-2 font-mono text-[10px] font-black uppercase tracking-wider no-underline transition md:flex"
               style={{
                 background: 'color-mix(in srgb, #f59e0b 16%, transparent)',
                 color: '#f59e0b',
@@ -185,17 +238,6 @@ export default function HeaderBar() {
             </a>
           )}
           <NotificationBell />
-          <a
-            href="/settings"
-            aria-label={t('navSettings')}
-            title={t('navSettings')}
-            className="grid h-8 w-8 place-items-center rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)] text-[color:var(--text-secondary)] no-underline transition hover:border-[color:var(--border-strong)] hover:text-[color:var(--text-primary)] sm:h-9 sm:w-9"
-          >
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
-            </svg>
-          </a>
           <button
             type="button"
             onClick={toggleTheme}
@@ -215,56 +257,213 @@ export default function HeaderBar() {
             )}
           </button>
 
-          <div className="flex items-center rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)] p-0.5" role="group" aria-label="Langue">
-            {languages.map((item) => {
-              const active = language === item.code;
-              return (
-                <button
-                  key={item.code}
-                  type="button"
-                  onClick={() => setLanguage(item.code)}
-                  aria-pressed={active}
-                  className={`rounded-md px-1.5 py-1 text-[10px] font-semibold tracking-wide transition sm:px-2 sm:py-1.5 sm:text-[11px] ${
-                    active
-                      ? 'bg-[color:var(--text-primary)] text-[color:var(--bg-canvas)]'
-                      : 'text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)]'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Auth actions */}
-          <div className="hidden items-center gap-2 sm:flex">
-            {user === undefined ? (
-              <span aria-hidden className="h-9 w-20" />
-            ) : user ? (
-              <>
-                <a href="/wallet" className="btn btn-secondary btn-sm no-underline">
-                  <span className="grid h-5 w-5 place-items-center rounded-full bg-[color:var(--accent-soft)] text-[10px] font-bold text-[color:var(--accent)]">
-                    {user.name.trim().charAt(0).toUpperCase() || 'A'}
-                  </span>
-                  {t('myAccount')}
-                </a>
-                {user.is_admin === 1 && (
-                  <a href="/admin" className="btn btn-primary btn-sm no-underline">
-                    Admin
-                  </a>
-                )}
-              </>
-            ) : (
-              <>
-                <a href="/login" className="btn btn-ghost btn-sm no-underline">
-                  {t('signIn')}
-                </a>
-                <a href="/register" className="btn btn-primary btn-sm no-underline">
-                  {t('signUp')}
-                </a>
-              </>
+          {/* Language dropdown */}
+          <div ref={langMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setLangMenuOpen((open) => !open);
+                setUserMenuOpen(false);
+              }}
+              aria-label={t('settingsLanguage')}
+              title={t('settingsLanguage')}
+              aria-haspopup="menu"
+              aria-expanded={langMenuOpen}
+              className={`flex h-8 items-center gap-1 rounded-lg border px-1.5 text-[10px] font-bold transition sm:h-9 sm:px-2 sm:text-[11px] ${
+                langMenuOpen
+                  ? 'border-[color:var(--accent)] bg-[color:var(--accent-soft)] text-[color:var(--accent)]'
+                  : 'border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)] text-[color:var(--text-secondary)] hover:border-[color:var(--border-strong)] hover:text-[color:var(--text-primary)]'
+              }`}
+            >
+              <span className="num font-mono">{language.toUpperCase()}</span>
+              <svg
+                viewBox="0 0 24 24"
+                className={`h-3 w-3 transition-transform ${langMenuOpen ? 'rotate-180' : ''}`}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+            {langMenuOpen && (
+              <div
+                role="menu"
+                aria-label={t('settingsLanguage')}
+                className="absolute right-0 top-full z-50 mt-1.5 w-40 overflow-hidden rounded-xl border border-[color:var(--border-strong)] bg-[color:var(--bg-surface)] p-1 shadow-2xl"
+              >
+                {languages.map((item) => {
+                  const active = language === item.code;
+                  return (
+                    <button
+                      key={item.code}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={active}
+                      onClick={() => {
+                        setLanguage(item.code);
+                        setLangMenuOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] font-semibold transition ${
+                        active
+                          ? 'bg-[color:var(--accent-soft)] text-[color:var(--accent)]'
+                          : 'text-[color:var(--text-secondary)] hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text-primary)]'
+                      }`}
+                    >
+                      <span>{item.name}</span>
+                      <span className="num font-mono text-[9.5px] opacity-75">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </div>
+
+          {/* User avatar menu (mobile & web) or auth actions when signed out */}
+          {user === undefined ? (
+            <span aria-hidden className="h-8 w-8 sm:h-9 sm:w-9" />
+          ) : user ? (
+            <div ref={userMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setUserMenuOpen((open) => !open);
+                  setLangMenuOpen(false);
+                }}
+                aria-label={t('userMenu')}
+                title={user.name}
+                aria-haspopup="menu"
+                aria-expanded={userMenuOpen}
+                className={`relative grid h-8 w-8 place-items-center rounded-full border transition sm:h-9 sm:w-9 ${
+                  userMenuOpen
+                    ? 'border-[color:var(--accent)] ring-2 ring-[color:var(--accent-soft)]'
+                    : 'border-[color:var(--border-strong)] hover:border-[color:var(--accent)]'
+                }`}
+              >
+                <span className="grid h-full w-full place-items-center rounded-full bg-[linear-gradient(145deg,#34d399_0%,#059669_58%,#0284c7_125%)] text-[12px] font-black text-white sm:text-[13px]">
+                  {avatarInitial}
+                </span>
+                {user.demo_mode === 1 && (
+                  <span
+                    aria-hidden
+                    className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[color:var(--bg-canvas)] bg-amber-400"
+                  />
+                )}
+              </button>
+              {userMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label={t('userMenu')}
+                  className="absolute right-0 top-full z-50 mt-2 w-60 overflow-hidden rounded-2xl border border-[color:var(--border-strong)] bg-[color:var(--bg-surface)] shadow-2xl"
+                >
+                  <div className="flex items-center gap-3 border-b border-[color:var(--border-subtle)] px-3.5 py-3">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[linear-gradient(145deg,#34d399_0%,#059669_58%,#0284c7_125%)] text-sm font-black text-white">
+                      {avatarInitial}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-bold text-[color:var(--text-primary)]">
+                        {user.name}
+                      </p>
+                      <p className="truncate text-[11px] text-[color:var(--text-muted)]">
+                        {user.email}
+                      </p>
+                      {(user.demo_mode === 1 || user.is_admin === 1) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                          {user.demo_mode === 1 && (
+                            <span
+                              className="rounded-md px-1.5 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider"
+                              style={{
+                                background: 'color-mix(in srgb, #f59e0b 18%, transparent)',
+                                color: '#f59e0b',
+                              }}
+                            >
+                              {t('demoBadge')}
+                            </span>
+                          )}
+                          {user.is_admin === 1 && (
+                            <span className="rounded-md bg-[color:var(--accent-soft)] px-1.5 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-[color:var(--accent)]">
+                              Admin
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="p-1">
+                    <a
+                      href="/wallet"
+                      role="menuitem"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12.5px] font-semibold text-[color:var(--text-secondary)] no-underline transition hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text-primary)]"
+                    >
+                      <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                        <path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h11a2 2 0 0 1 2 2v1" />
+                        <rect x="3.5" y="7.5" width="17" height="11.5" rx="2.5" />
+                        <path d="M16 13.2h2" />
+                      </svg>
+                      {t('myAccount')}
+                    </a>
+                    <a
+                      href="/settings"
+                      role="menuitem"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12.5px] font-semibold text-[color:var(--text-secondary)] no-underline transition hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text-primary)]"
+                    >
+                      <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                        <circle cx="12" cy="12" r="3" />
+                        <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
+                      </svg>
+                      {t('navSettings')}
+                    </a>
+                    {user.is_admin === 1 && (
+                      <a
+                        href="/admin"
+                        role="menuitem"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12.5px] font-semibold text-[color:var(--text-secondary)] no-underline transition hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text-primary)]"
+                      >
+                        <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                          <path d="M12 3 5 6v5c0 4.4 3 8 7 10 4-2 7-5.6 7-10V6l-7-3Z" />
+                          <path d="m9.5 12.2 1.8 1.8 3.5-3.8" />
+                        </svg>
+                        Admin
+                      </a>
+                    )}
+                  </div>
+                  <div className="border-t border-[color:var(--border-subtle)] p-1">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={signingOut}
+                      onClick={() => void handleSignOut()}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-semibold text-[color:var(--negative)] transition hover:bg-[color:var(--bg-hover)] disabled:opacity-50"
+                    >
+                      <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                        <path d="M9 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H9" />
+                        <path d="M15 8l4 4-4 4M19 12H9" />
+                      </svg>
+                      {signingOut ? '…' : t('signOut')}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <a
+                href="/login"
+                className="inline-flex h-8 items-center rounded-lg bg-[color:var(--accent)] px-2.5 text-[10.5px] font-bold text-[color:var(--accent-ink)] no-underline transition hover:brightness-110 sm:h-9 sm:px-3 sm:text-[12px]"
+              >
+                {t('signIn')}
+              </a>
+              <a href="/register" className="btn btn-primary btn-sm hidden no-underline sm:inline-flex">
+                {t('signUp')}
+              </a>
+            </div>
+          )}
         </div>
       </div>
 
