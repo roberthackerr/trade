@@ -63,6 +63,7 @@ export default function BotPage() {
     updateConfig,
     start,
     stop,
+    runNow,
     resetSession,
     clearLogs,
   } = useBot();
@@ -420,6 +421,14 @@ export default function BotPage() {
                 aria-label={t('pairSearch')}
                 className="field num mb-2 w-full font-mono text-[12px] disabled:opacity-60"
               />
+              <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px] text-[color:var(--text-muted)]">
+                <span>{tf('botPairsCount', { count: filteredPairs.length, total: tradablePairs.length })}</span>
+                {pairQuery.trim().length > 0 && filteredPairs.length === 0 && (
+                  <span className="font-semibold text-[color:var(--negative)]">
+                    {t('botNoPairMatch')}
+                  </span>
+                )}
+              </div>
               <select
                 value={`${bot.base}/${bot.quote}`}
                 disabled={bot.active}
@@ -435,7 +444,9 @@ export default function BotPage() {
                 }}
                 className="field num w-full font-mono text-[13px] disabled:opacity-60"
               >
-                {!currentPairTradable && (
+                {!filteredPairs.some(
+                  (pr) => pr.base === bot.base && pr.quote === bot.quote,
+                ) && (
                   <option value={`${bot.base}/${bot.quote}`}>
                     {bot.base}/{bot.quote}
                   </option>
@@ -446,6 +457,11 @@ export default function BotPage() {
                   </option>
                 ))}
               </select>
+              {quotes && !livePairRate && (
+                <p className="mt-1.5 text-[11px] font-semibold text-[color:var(--negative)]">
+                  {t('botPairNoQuote')}
+                </p>
+              )}
               {livePairRate && livePairRate.mid > 0 && (
                 <p className="num mt-1 font-mono text-[11px] text-[color:var(--text-muted)]">
                   1 {bot.base} ≈{' '}
@@ -770,6 +786,16 @@ export default function BotPage() {
                 {bot.base}/{bot.quote}
               </span>
             </div>
+            {bot.active && (
+              <button
+                type="button"
+                onClick={runNow}
+                disabled={analyzing}
+                className="mt-2.5 h-8 w-full rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-canvas)] text-[11px] font-semibold text-[color:var(--text-secondary)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--text-primary)] disabled:opacity-45"
+              >
+                {analyzing ? t('botStatusAnalyzing') : t('botRunNow')}
+              </button>
+            )}
           </section>
 
           {/* Activity log */}

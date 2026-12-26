@@ -175,7 +175,7 @@ export default function RealTradingBar({
   const [inputMode, setInputMode] = useState<'base' | 'quote'>('base');
   const [defaultPct, setDefaultPct] = useState<number>(0.25);
   const [durationSec, setDurationSec] = useState(15);
-  const [leverage, setLeverage] = useState(2);
+  const [leverage, setLeverage] = useState(100);
   const [busy, setBusy] = useState(false);
   const [sheetError, setSheetError] = useState('');
   const [toast, setToast] = useState<string | null>(null);

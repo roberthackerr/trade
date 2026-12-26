@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useLanguage, type Language } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { API_BASE_PATH, formatNumber, type AssetCode } from '../lib/fx';
+import { WALLET_CURRENCIES, type AnyCurrency } from '../lib/pairs';
 import { useMarket } from '../contexts/MarketContext';
 import { prepareKycPhoto } from '../lib/image-compress';
 
@@ -77,7 +78,7 @@ async function readJson<T>(response: Response): Promise<T> {
 export default function SettingsPanel() {
   const { t, language, setLanguage } = useLanguage();
   const { theme, toggleTheme } = useTheme();
-  const { quotes } = useMarket();
+  const { walletCurrency, setWalletCurrency, quotes } = useMarket();
   const [user, setUser] = useState<SettingsUser | null | undefined>(undefined);
   const [demoMode, setDemoMode] = useState(false);
   const [demo, setDemo] = useState<DemoSettings | null>(null);
@@ -87,6 +88,12 @@ export default function SettingsPanel() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordBusy, setPasswordBusy] = useState(false);
+  const [sessionsBusy, setSessionsBusy] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirm, setDeleteConfirm] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -223,6 +230,49 @@ export default function SettingsPanel() {
       setError(cause instanceof Error ? cause.message : 'Enregistrement impossible.');
     } finally {
       setSavingName(false);
+    }
+  }
+
+  async function revokeOtherSessions() {
+    setSessionsBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const response = await fetch(`${API_BASE_PATH}/api/auth/logout-others`, {
+        method: 'POST',
+      });
+      await readJson(response);
+      setNotice(t('sessionsRevoked'));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Déconnexion impossible.');
+    } finally {
+      setSessionsBusy(false);
+    }
+  }
+
+  async function deleteAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setDeleteError('');
+    if (deleteConfirm.trim().toUpperCase() !== 'SUPPRIMER') {
+      setDeleteError(t('deleteAccountPhraseError'));
+      return;
+    }
+    if (!deletePassword) {
+      setDeleteError(t('deleteAccountPasswordRequired'));
+      return;
+    }
+    setDeleteBusy(true);
+    try {
+      const response = await fetch(`${API_BASE_PATH}/api/auth/delete-account`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: deletePassword, confirm: deleteConfirm }),
+      });
+      await readJson(response);
+      window.location.assign('/');
+    } catch (cause) {
+      setDeleteError(cause instanceof Error ? cause.message : 'Suppression impossible.');
+      setDeleteBusy(false);
     }
   }
 
@@ -402,12 +452,18 @@ export default function SettingsPanel() {
               <p className="truncate text-[12px] text-[color:var(--text-muted)]">{user.email}</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {user.isAdmin && (
               <a href="/admin" className="btn btn-secondary btn-sm no-underline">
                 Admin
               </a>
             )}
+            <a
+              href={`${API_BASE_PATH}/api/account/export`}
+              className="btn btn-secondary btn-sm no-underline"
+            >
+              {t('exportData')}
+            </a>
             <button
               type="button"
               disabled={busy}
@@ -505,6 +561,19 @@ export default function SettingsPanel() {
             {passwordBusy ? '…' : t('changePassword')}
           </button>
         </form>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[color:var(--border-subtle)] pt-3">
+          <p className="max-w-md text-[11px] leading-relaxed text-[color:var(--text-muted)]">
+            {t('sessionsHint')}
+          </p>
+          <button
+            type="button"
+            disabled={sessionsBusy}
+            onClick={() => void revokeOtherSessions()}
+            className="btn btn-secondary btn-sm disabled:opacity-50"
+          >
+            {sessionsBusy ? '…' : t('sessionsRevoke')}
+          </button>
+        </div>
       </section>
 
       {/* Optional KYC identity verification */}
@@ -840,7 +909,7 @@ export default function SettingsPanel() {
         <h2 className="text-[15px] font-semibold text-[color:var(--text-primary)]">
           {t('settingsAppearance')}
         </h2>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
           <div className="panel-inset flex items-center justify-between gap-3 p-3">
             <span className="text-[12px] font-medium text-[color:var(--text-secondary)]">
               {t('settingsLanguage')}
@@ -875,7 +944,151 @@ export default function SettingsPanel() {
               {theme === 'dark' ? t('themeLight') : t('themeDark')}
             </button>
           </div>
+          <div className="panel-inset flex items-center justify-between gap-3 p-3">
+            <span className="text-[12px] font-medium text-[color:var(--text-secondary)]">
+              {t('walletCurrency')}
+            </span>
+            <select
+              value={walletCurrency}
+              aria-label={t('walletCurrency')}
+              onChange={(event) => {
+                const code = event.target.value as AnyCurrency;
+                if (!WALLET_CURRENCIES.includes(code)) return;
+                setWalletCurrency(code);
+                setNotice(t('settingsSaved'));
+              }}
+              className="field num !w-auto py-1 font-mono text-[11px]"
+            >
+              {WALLET_CURRENCIES.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
+      </section>
+
+      {/* Data & account deletion */}
+      <section
+        className="panel panel-pad"
+        aria-label={t('dangerZone')}
+        style={{
+          borderColor: 'color-mix(in srgb, var(--negative) 30%, transparent)',
+        }}
+      >
+        <div className="flex items-start gap-3">
+          <span
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl"
+            style={{
+              background: 'color-mix(in srgb, var(--negative) 12%, transparent)',
+              color: 'var(--negative)',
+            }}
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 9v4" />
+              <path d="M12 17h.01" />
+              <path d="M10.3 3.6 2.9 17a2 2 0 0 0 1.7 3h14.8a2 2 0 0 0 1.7-3L13.7 3.6a2 2 0 0 0-3.4 0Z" />
+            </svg>
+          </span>
+          <div className="min-w-0">
+            <h2
+              className="text-[15px] font-semibold"
+              style={{ color: 'var(--negative)' }}
+            >
+              {t('dangerZone')}
+            </h2>
+            <p className="mt-0.5 max-w-xl text-[12px] leading-relaxed text-[color:var(--text-secondary)]">
+              {t('deleteAccountDesc')}
+            </p>
+            <p className="mt-1.5 max-w-xl text-[11px] leading-relaxed text-[color:var(--text-muted)]">
+              {t('exportDataHint')}
+            </p>
+          </div>
+        </div>
+
+        {!deleteOpen ? (
+          <button
+            type="button"
+            onClick={() => {
+              setDeleteOpen(true);
+              setDeleteError('');
+            }}
+            className="btn btn-sm mt-4 border"
+            style={{
+              borderColor: 'color-mix(in srgb, var(--negative) 45%, transparent)',
+              background: 'color-mix(in srgb, var(--negative) 10%, transparent)',
+              color: 'var(--negative)',
+            }}
+          >
+            {t('deleteAccountButton')}
+          </button>
+        ) : (
+          <form onSubmit={deleteAccount} className="mt-4 space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="field-label">{t('deleteAccountPassword')}</span>
+                <input
+                  required
+                  type="password"
+                  autoComplete="current-password"
+                  value={deletePassword}
+                  onChange={(event) => setDeletePassword(event.target.value)}
+                  className="field"
+                />
+              </label>
+              <label className="block">
+                <span className="field-label">{t('deleteAccountConfirmLabel')}</span>
+                <input
+                  required
+                  type="text"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  placeholder="SUPPRIMER"
+                  value={deleteConfirm}
+                  onChange={(event) => setDeleteConfirm(event.target.value)}
+                  className="field num font-mono uppercase"
+                />
+              </label>
+            </div>
+            {deleteError && (
+              <p
+                role="alert"
+                className="rounded-xl border px-3 py-2 text-[12px]"
+                style={{
+                  borderColor: 'color-mix(in srgb, var(--negative) 35%, transparent)',
+                  background: 'color-mix(in srgb, var(--negative) 8%, transparent)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                {deleteError}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="submit"
+                disabled={deleteBusy || !deletePassword || deleteConfirm.trim().toUpperCase() !== 'SUPPRIMER'}
+                className="btn btn-sm text-white disabled:opacity-45"
+                style={{ background: 'var(--negative)' }}
+              >
+                {deleteBusy ? t('deleteAccountDeleting') : t('deleteAccountSubmit')}
+              </button>
+              <button
+                type="button"
+                disabled={deleteBusy}
+                onClick={() => {
+                  setDeleteOpen(false);
+                  setDeletePassword('');
+                  setDeleteConfirm('');
+                  setDeleteError('');
+                }}
+                className="btn btn-secondary btn-sm disabled:opacity-45"
+              >
+                {t('deleteAccountCancel')}
+              </button>
+            </div>
+          </form>
+        )}
       </section>
 
       {/* Feedback */}

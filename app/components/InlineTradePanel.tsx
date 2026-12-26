@@ -7,6 +7,11 @@ import { useNotifications } from '../contexts/NotificationContext';
 import { API_BASE_PATH, formatNumber, type AssetCode, type PairQuote } from '../lib/fx';
 import { fromMga, mgaRateOf, pairDecimals, pairRate, type AnyCurrency } from '../lib/pairs';
 import {
+  minimumOrderBaseMicro,
+  toOrderBaseMicro,
+  type OrderStrategy,
+} from '../lib/order-math';
+import {
   DEFAULT_MARGIN_DURATIONS,
   DEFAULT_MIN_BASE_MICRO,
   durationShortLabel,
@@ -145,6 +150,23 @@ function trimAmount(value: number, code: AnyCurrency): string {
   return String(Math.floor(value * 1_000_000) / 1_000_000);
 }
 
+/** Round an amount upward so a minimum-sized order is never rejected. */
+function ceilAmount(value: number, code: AnyCurrency): string {
+  if (!(value > 0) || !Number.isFinite(value)) return '';
+  if (code === 'MGA') return String(Math.ceil(value - 1e-9));
+  const factor = value >= 1 ? 100 : value >= 0.01 ? 10_000 : 1_000_000;
+  return String(Math.ceil(value * factor - 1e-9) / factor);
+}
+
+/** Move an already rounded amount text to the next display step. */
+function bumpAmountText(text: string, code: AnyCurrency): string {
+  const value = Number(text.replace(',', '.').replace(/\s+/g, ''));
+  if (!Number.isFinite(value) || value <= 0) return text;
+  if (code === 'MGA') return String(Math.ceil(value - 1e-9) + 1);
+  const factor = value >= 1 ? 100 : value >= 0.01 ? 10_000 : 1_000_000;
+  return String(Math.ceil(value * factor - 1e-9 + 0.5) / factor);
+}
+
 /**
  * Modern Pocket-Option-inspired inline trading deck for /chart.
  * Zero popups/modals: configure duration, amount, and leverage right away,
@@ -187,7 +209,7 @@ export default function InlineTradePanel({
   // 'quote' lets the user type e.g. 10 USD for BTC/USD; 'base' lets them type exact BTC.
   const [inputUnit, setInputUnit] = useState<'base' | 'quote'>('quote');
   const [durationSec, setDurationSec] = useState(15);
-  const [leverage, setLeverage] = useState(2);
+  const [leverage, setLeverage] = useState(100);
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
   const [aiQuickBusy, setAiQuickBusy] = useState(false);
   const [aiGlow, setAiGlow] = useState<'buy' | 'sell' | null>(null);
@@ -218,7 +240,8 @@ export default function InlineTradePanel({
 
   const hasLoadedRef = useRef(false);
   const loadSeqRef = useRef(0);
-  const initializedAmountRef = useRef(false);
+  const amountTouchedRef = useRef(false);
+  const seedKeyRef = useRef<string | null>(null);
 
   const notify = useCallback((text: string, kind: 'ok' | 'err' = 'ok') => {
     setToast({ text, kind });
@@ -347,7 +370,8 @@ export default function InlineTradePanel({
 
   // Reset default amount when switching pair
   useEffect(() => {
-    initializedAmountRef.current = false;
+    amountTouchedRef.current = false;
+    seedKeyRef.current = null;
   }, [base, quote]);
 
   // Pair pricing
@@ -399,20 +423,17 @@ export default function InlineTradePanel({
     () => marginLeverageOptions(maxLeverage),
     [maxLeverage],
   );
-  const activeLeverage =
-    strategy === 'margin' && marginAvailable
-      ? Math.min(Math.max(2, leverage), maxLeverage)
-      : 1;
-
+  const isMarginMode = strategy === 'margin' && marginAvailable;
+  const activeLeverage = isMarginMode
+    ? Math.min(Math.max(2, leverage), maxLeverage)
+    : 1;
+  const orderStrategy: OrderStrategy = isMarginMode ? 'margin' : 'spot';
 
   const pairMinMga = minTotalMgaForPair(site, base, quote);
   const isPairMinOverride =
     typeof site?.pairMinMga?.[`${base.toUpperCase()}/${quote.toUpperCase()}`] === 'number';
   const minBaseMicroSetting = site?.minBaseMicro ?? DEFAULT_MIN_BASE_MICRO;
   const quoteMgaValue = quote === 'MGA' ? 1 : quoteMidMga || quoteAskMga || 0;
-  const baseAskMga = ask * quoteMgaValue;
-  const minByMga = baseAskMga > 0 ? pairMinMga / baseAskMga : 0;
-  const minBaseAmount = Math.max(minBaseMicroSetting / 1_000_000, minByMga);
 
   const rawInputAmount = useMemo(() => {
     const clean = amountInput.replace(',', '.').trim();
@@ -456,45 +477,181 @@ export default function InlineTradePanel({
 
   const maxBuyBase = ask > 0 ? (effectiveQuoteBalance * activeLeverage) / ask : 0;
 
-  // Seed a helpful starting amount once balances & rate are ready
-  useEffect(() => {
-    if (initializedAmountRef.current || !signedIn || !loaded) return;
-    if (maxBuyBase > 0) {
-      const seedBase = Math.max(minBaseAmount, maxBuyBase * 0.1);
-      const clampedBase = Math.min(maxBuyBase, seedBase);
-      if (inputUnit === 'quote' && ask > 0 && userToQuoteAsk > 0) {
-        // Quote-mode seed is a margin amount: notional / leverage.
-        const inUser = (clampedBase * ask) / (activeLeverage * userToQuoteAsk);
-        setAmountInput(trimAmount(inUser, userUnitCode));
-      } else {
-        setAmountInput(trimAmount(clampedBase, base));
-      }
-      initializedAmountRef.current = true;
-    } else if (baseBalance > 0) {
-      if (inputUnit === 'quote' && bid > 0 && userToQuoteBid > 0) {
-        const inUser = (baseBalance * bid) / userToQuoteBid;
-        setAmountInput(trimAmount(inUser, userUnitCode));
-      } else {
-        setAmountInput(trimAmount(baseBalance, base));
-      }
-      initializedAmountRef.current = true;
-    }
-  }, [signedIn, loaded, maxBuyBase, baseBalance, minBaseAmount, base, quote, ask, bid, inputUnit, userUnitCode, userToQuoteAsk, userToQuoteBid, activeLeverage]);
+  // Exact server-side minimum base quantity for each executable order path
+  // (mirrors /api/trade baseMicro, notional/margin and rounding checks).
+  const buyMinimum = useMemo(
+    () =>
+      minimumOrderBaseMicro({
+        quotes,
+        base,
+        quote,
+        side: 'buy',
+        strategy: orderStrategy,
+        leverage: activeLeverage,
+        minTotalMga: pairMinMga,
+        minBaseMicro: minBaseMicroSetting,
+      }),
+    [quotes, base, quote, orderStrategy, activeLeverage, pairMinMga, minBaseMicroSetting],
+  );
+  const marginShortMinimum = useMemo(
+    () =>
+      isMarginMode
+        ? minimumOrderBaseMicro({
+            quotes,
+            base,
+            quote,
+            side: 'sell',
+            strategy: 'margin',
+            leverage: activeLeverage,
+            minTotalMga: pairMinMga,
+            minBaseMicro: minBaseMicroSetting,
+          })
+        : null,
+    [isMarginMode, quotes, base, quote, activeLeverage, pairMinMga, minBaseMicroSetting],
+  );
+  const spotSellMinimum = useMemo(
+    () =>
+      minimumOrderBaseMicro({
+        quotes,
+        base,
+        quote,
+        side: 'sell',
+        strategy: 'spot',
+        leverage: 1,
+        minTotalMga: pairMinMga,
+        minBaseMicro: minBaseMicroSetting,
+      }),
+    [quotes, base, quote, pairMinMga, minBaseMicroSetting],
+  );
+  const requiredBuyBaseMicro = buyMinimum?.baseMicro ?? null;
+  const requiredShortBaseMicro = marginShortMinimum?.baseMicro ?? null;
+  const requiredSpotSellBaseMicro = spotSellMinimum?.baseMicro ?? null;
+  const minBuyBaseAmount =
+    requiredBuyBaseMicro !== null ? Number(requiredBuyBaseMicro) / 1_000_000 : 0;
+  const minShortBaseAmount =
+    requiredShortBaseMicro !== null ? Number(requiredShortBaseMicro) / 1_000_000 : minBuyBaseAmount;
+  const minSpotSellBaseAmount =
+    requiredSpotSellBaseMicro !== null
+      ? Number(requiredSpotSellBaseMicro) / 1_000_000
+      : minBuyBaseAmount;
+  const minBaseAmount = minBuyBaseAmount;
 
+  // Seed the amount to the exact accepted minimum for this pair, strategy and
+  // wallet display currency (never below the server's rounded baseMicro floor).
+  const seedAmountText = useMemo(() => {
+    if (!signedIn || !loaded) return '';
+    if (inputUnit === 'base') {
+      let required = requiredBuyBaseMicro;
+      if (
+        isMarginMode &&
+        requiredShortBaseMicro !== null &&
+        (required === null || requiredShortBaseMicro > required)
+      ) {
+        required = requiredShortBaseMicro;
+      }
+      if (required === null) return '';
+      let candidate = ceilAmount(Number(required) / 1_000_000, base);
+      for (let i = 0; i < 12; i += 1) {
+        const value = Number(candidate.replace(',', '.'));
+        if (toOrderBaseMicro(value, base) >= required) break;
+        candidate = bumpAmountText(candidate, base);
+      }
+      return candidate;
+    }
+    const userRate = userUnitCode === quote ? 1 : userToQuoteAsk;
+    if (!(userRate > 0)) return '';
+    const buyPrice = ask > 0 ? ask : mid;
+    let requiredInput = 0;
+    if (requiredBuyBaseMicro !== null && buyPrice > 0) {
+      const quoteNeed =
+        ((Number(requiredBuyBaseMicro) / 1_000_000) * buyPrice) /
+        (isMarginMode ? activeLeverage : 1);
+      requiredInput = Math.max(requiredInput, quoteNeed / userRate);
+    }
+    if (isMarginMode && requiredShortBaseMicro !== null) {
+      const shortPrice = bid > 0 ? bid : mid;
+      if (shortPrice > 0) {
+        const quoteNeed =
+          ((Number(requiredShortBaseMicro) / 1_000_000) * shortPrice) / activeLeverage;
+        requiredInput = Math.max(requiredInput, quoteNeed / userRate);
+      }
+    }
+    if (!(requiredInput > 0)) return '';
+    let candidate = ceilAmount(requiredInput, userUnitCode);
+    for (let i = 0; i < 12; i += 1) {
+      const value = Number(candidate.replace(',', '.'));
+      const inQuote = userUnitCode === quote ? value : value * userToQuoteAsk;
+      const buyBase =
+        buyPrice > 0 ? (inQuote * (isMarginMode ? activeLeverage : 1)) / buyPrice : 0;
+      const buyMicro = toOrderBaseMicro(buyBase, base);
+      const buyOk =
+        requiredBuyBaseMicro === null || buyMicro >= requiredBuyBaseMicro;
+      let shortOk = true;
+      if (isMarginMode && requiredShortBaseMicro !== null) {
+        const shortPrice = bid > 0 ? bid : mid;
+        const shortBase = shortPrice > 0 ? (inQuote * activeLeverage) / shortPrice : 0;
+        shortOk = toOrderBaseMicro(shortBase, base) >= requiredShortBaseMicro;
+      }
+      if (buyOk && shortOk) break;
+      candidate = bumpAmountText(candidate, userUnitCode);
+    }
+    return candidate;
+  }, [
+    signedIn,
+    loaded,
+    inputUnit,
+    requiredBuyBaseMicro,
+    requiredShortBaseMicro,
+    isMarginMode,
+    activeLeverage,
+    base,
+    quote,
+    userUnitCode,
+    userToQuoteAsk,
+    ask,
+    bid,
+    mid,
+  ]);
+
+  const seedKey = `${base}/${quote}|${isMarginMode ? 'margin' : 'spot'}|${activeLeverage}|${inputUnit}|${userUnitCode}|${pairMinMga}|${minBaseMicroSetting}|${loaded ? 1 : 0}|${signedIn ? 1 : 0}`;
+  const seededOrderMicroValid =
+    requiredBuyBaseMicro !== null &&
+    toOrderBaseMicro(parsedAmount, base) >= requiredBuyBaseMicro &&
+    (!isMarginMode ||
+      (requiredShortBaseMicro !== null &&
+        toOrderBaseMicro(parsedShortAmount, base) >= requiredShortBaseMicro));
+
+  // Keep the untouched default field at the exact accepted minimum whenever
+  // pair, strategy, leverage, display currency or unit changes. If rates drift
+  // so the untouched default no longer clears the minimum, bump it again.
+  useEffect(() => {
+    if (!seedAmountText) return;
+    const keyChanged = seedKeyRef.current !== seedKey;
+    if (amountTouchedRef.current) {
+      seedKeyRef.current = seedKey;
+      return;
+    }
+    if (keyChanged || !seededOrderMicroValid) {
+      seedKeyRef.current = seedKey;
+      setAmountInput(seedAmountText);
+    }
+  }, [seedAmountText, seedKey, seededOrderMicroValid]);
+
+  const buyBaseMicro = toOrderBaseMicro(parsedAmount, base);
+  const buyMeetsMinimum =
+    requiredBuyBaseMicro !== null && buyBaseMicro >= requiredBuyBaseMicro;
   const buyNotional = parsedAmount * ask;
   const buyMargin = activeLeverage > 1 ? buyNotional / activeLeverage : buyNotional;
   const buyMarginMga = buyMargin * quoteMgaValue;
-  const belowBuyMinimum =
-    parsedAmount > 0 &&
-    (parsedAmount + 1e-12 < minBaseAmount ||
-      (quoteMgaValue > 0 && buyMarginMga + 1e-6 < pairMinMga));
+  const belowBuyMinimum = parsedAmount > 0 && !buyMeetsMinimum;
+  const shortBaseMicro = toOrderBaseMicro(parsedShortAmount, base);
+  const shortMeetsMinimum =
+    requiredShortBaseMicro !== null && shortBaseMicro >= requiredShortBaseMicro;
   const shortNotional = parsedShortAmount * bid;
   const shortMargin = activeLeverage > 1 ? shortNotional / activeLeverage : shortNotional;
   const shortMarginMga = shortMargin * quoteMgaValue;
   const belowShortMinimum =
-    parsedShortAmount > 0 &&
-    (parsedShortAmount + 1e-12 < minBaseAmount ||
-      (quoteMgaValue > 0 && shortMarginMga + 1e-6 < pairMinMga));
+    isMarginMode && parsedShortAmount > 0 && !shortMeetsMinimum;
   const sellReceive = parsedSellAmount * bid;
   // Liquidation preview: Longs die when price falls ~90%/leverage below entry,
   // Shorts when it rises the same fraction above entry.
@@ -504,7 +661,6 @@ export default function InlineTradePanel({
         ? ask * (1 + 0.9 / activeLeverage)
         : ask * (1 - 0.9 / activeLeverage)
       : 0;
-  const isMarginMode = strategy === 'margin' && marginAvailable;
   const marginDurationValid =
     durationSec > 0 && marginDurations.includes(durationSec);
 
@@ -513,8 +669,7 @@ export default function InlineTradePanel({
     tradingEnabled &&
     !pairDisabled &&
     ask > 0 &&
-    parsedAmount + 1e-12 >= minBaseAmount &&
-    (quoteMgaValue <= 0 || buyMarginMga + 1e-6 >= pairMinMga) &&
+    buyMeetsMinimum &&
     buyMargin <= effectiveQuoteBalance + 1e-9 &&
     (!isMarginMode || marginDurationValid);
 
@@ -525,10 +680,10 @@ export default function InlineTradePanel({
     bid > 0 &&
     (isMarginMode
       ? marginDurationValid &&
-        parsedShortAmount + 1e-12 >= minBaseAmount &&
-        (quoteMgaValue <= 0 || shortMarginMga + 1e-6 >= pairMinMga) &&
+        shortMeetsMinimum &&
         shortMargin <= effectiveQuoteBalance + 1e-9
-      : parsedSellAmount + 1e-12 >= minBaseAmount &&
+      : requiredSpotSellBaseMicro !== null &&
+        toOrderBaseMicro(parsedSellAmount, base) >= requiredSpotSellBaseMicro &&
         parsedSellAmount <= baseBalance + 1e-9);
 
   const durationOptions = useMemo(
@@ -632,6 +787,7 @@ export default function InlineTradePanel({
   }
 
   function stepAmount(direction: -1 | 1) {
+    amountTouchedRef.current = true;
     const unitCode = inputUnit === 'quote' ? userUnitCode : base;
     const defaultStep =
       unitCode === 'MGA' ? 1000 : inputUnit === 'quote' ? 1 : Math.max(minBaseAmount, 0.01);
@@ -731,6 +887,9 @@ export default function InlineTradePanel({
           : parsedAmount;
     const setActiveError = side === 'sell' && sellOpen ? setSellError : setError;
     if (side === 'buy' && !canBuy) {
+      const buyBelowMin =
+        requiredBuyBaseMicro === null ||
+        toOrderBaseMicro(orderBaseAmount, base) < requiredBuyBaseMicro;
       setActiveError(
         !tradingEnabled
           ? t('tradingSuspended')
@@ -738,11 +897,8 @@ export default function InlineTradePanel({
             ? t('pairDisabled')
             : marginOrder && !marginDurationValid
               ? 'Durée Margin obligatoire : choisissez une durée fixe autorisée.'
-              : orderBaseAmount + 1e-12 < minBaseAmount ||
-                  (quoteMgaValue > 0 &&
-                    ((orderBaseAmount * ask) / Math.max(1, activeLeverage)) * quoteMgaValue + 1e-6 <
-                      pairMinMga)
-                ? `Min : ${fmtDisplayMga(pairMinMga)} ${displayCode}`
+              : buyBelowMin
+                ? `Min : ${fmtAmt(base, minBuyBaseAmount)} ${base}`
                 : t('insufficientBalance'),
       );
       return;
@@ -752,14 +908,15 @@ export default function InlineTradePanel({
         const orderShortNotional = orderBaseAmount * bid;
         const orderShortMargin =
           activeLeverage > 1 ? orderShortNotional / activeLeverage : orderShortNotional;
-        const orderShortMarginMga = orderShortMargin * quoteMgaValue;
+        const shortBelowMin =
+          requiredShortBaseMicro === null ||
+          toOrderBaseMicro(orderBaseAmount, base) < requiredShortBaseMicro;
         const validShort =
           tradingEnabled &&
           !pairDisabled &&
           bid > 0 &&
           marginDurationValid &&
-          orderBaseAmount + 1e-12 >= minBaseAmount &&
-          (quoteMgaValue <= 0 || orderShortMarginMga + 1e-6 >= pairMinMga) &&
+          !shortBelowMin &&
           orderShortMargin <= effectiveQuoteBalance + 1e-9;
         if (!validShort) {
           setActiveError(
@@ -771,20 +928,21 @@ export default function InlineTradePanel({
                   ? 'Cours indisponible, réessayez dans un instant.'
                   : !marginDurationValid
                     ? 'Durée Margin obligatoire : choisissez une durée fixe autorisée.'
-                    : orderBaseAmount + 1e-12 < minBaseAmount
-                      ? `Min : ${fmtAmt(base, minBaseAmount)} ${base}`
-                      : quoteMgaValue > 0 && orderShortMarginMga + 1e-6 < pairMinMga
-                        ? `Min : ${fmtDisplayMga(pairMinMga)} ${displayCode}`
-                        : t('insufficientBalance'),
+                    : shortBelowMin
+                      ? `Min : ${fmtAmt(base, minShortBaseAmount)} ${base}`
+                      : t('insufficientBalance'),
           );
           return;
         }
       } else {
+        const sellBelowMin =
+          requiredSpotSellBaseMicro === null ||
+          toOrderBaseMicro(orderBaseAmount, base) < requiredSpotSellBaseMicro;
         const validSell =
           tradingEnabled &&
           !pairDisabled &&
           bid > 0 &&
-          orderBaseAmount + 1e-12 >= minBaseAmount &&
+          !sellBelowMin &&
           orderBaseAmount <= baseBalance + 1e-9;
         if (!validSell) {
           setActiveError(
@@ -794,8 +952,8 @@ export default function InlineTradePanel({
                 ? t('pairDisabled')
                 : baseBalance <= 0
                   ? t('noHoldingsToSell').replace('{base}', base)
-                  : orderBaseAmount + 1e-12 < minBaseAmount
-                    ? `Min : ${fmtAmt(base, minBaseAmount)} ${base}`
+                  : sellBelowMin
+                    ? `Min : ${fmtAmt(base, minSpotSellBaseAmount)} ${base}`
                     : t('insufficientForeign'),
           );
           return;
@@ -1527,6 +1685,7 @@ export default function InlineTradePanel({
               inputMode="decimal"
               value={amountInput}
               onChange={(e) => {
+                amountTouchedRef.current = true;
                 setAmountInput(e.target.value);
                 setError('');
               }}
