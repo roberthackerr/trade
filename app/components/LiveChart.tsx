@@ -38,6 +38,8 @@ interface LiveChartProps {
   topPadPx?: number;
   /** Bottom clearance for the trading execution dock (px). */
   bottomPadPx?: number;
+  /** Render compactly inside another panel: settings open as a centered modal. */
+  embedded?: boolean;
 }
 
 interface Candle {
@@ -335,6 +337,7 @@ export default function LiveChart({
   subscribeTick,
   topPadPx,
   bottomPadPx = 196,
+  embedded = false,
 }: LiveChartProps) {
   const { t, language } = useLanguage();
   const { theme } = useTheme();
@@ -399,13 +402,15 @@ export default function LiveChart({
   const [helpOpen, setHelpOpen] = useState(false);
 
   useEffect(() => {
-    if (!helpOpen) return;
+    if (!helpOpen && !settingsOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setHelpOpen(false);
+      if (event.key !== 'Escape') return;
+      if (helpOpen) setHelpOpen(false);
+      else setSettingsOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [helpOpen]);
+  }, [helpOpen, settingsOpen]);
   const [drawTool, setDrawTool] = useState<DrawTool>('cursor');
   const [drawings, setDrawings] = useState<ChartDrawing[]>([]);
   const [pendingPoint, setPendingPoint] = useState<{ t: number; p: number } | null>(null);
@@ -2534,7 +2539,7 @@ export default function LiveChart({
 
               {helpOpen && (
                 <div
-                  className="fixed inset-0 z-30 flex items-center justify-center p-4"
+                  className="fixed inset-0 z-[100] flex items-center justify-center p-4"
                   role="dialog"
                   aria-modal="true"
                   aria-label={`${base}/${quote} · ${resolutionLabel}`}
@@ -2815,7 +2820,31 @@ export default function LiveChart({
           </div>
 
           {settingsOpen && (
-            <div className="absolute right-3 top-[140px] z-30 w-[238px] rounded-2xl border border-[color:var(--border-subtle)] bg-[color:var(--bg-surface)] p-3.5 shadow-2xl backdrop-blur-xl">
+            <div
+              className={
+                embedded
+                  ? 'fixed inset-0 z-[110] flex items-center justify-center p-4'
+                  : 'contents'
+              }
+            >
+              {embedded && (
+                <button
+                  type="button"
+                  aria-label={t('wClose')}
+                  onClick={() => setSettingsOpen(false)}
+                  className="absolute inset-0 bg-black/55 backdrop-blur-[2px]"
+                />
+              )}
+              <div
+                role="dialog"
+                aria-modal={embedded || undefined}
+                aria-label={t('chartSettings')}
+                className={
+                  embedded
+                    ? 'rise relative z-10 max-h-[85vh] w-[270px] overflow-y-auto rounded-2xl border border-[color:var(--border-strong)] bg-[color:var(--bg-surface)] p-3.5 shadow-2xl backdrop-blur-xl'
+                    : 'absolute right-3 top-[140px] z-30 w-[238px] rounded-2xl border border-[color:var(--border-subtle)] bg-[color:var(--bg-surface)] p-3.5 shadow-2xl backdrop-blur-xl'
+                }
+              >
               <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--text-muted)]">
                 {t('chartStyle')}
               </p>
@@ -2948,6 +2977,7 @@ export default function LiveChart({
                     +
                   </button>
                 </span>
+              </div>
               </div>
             </div>
           )}

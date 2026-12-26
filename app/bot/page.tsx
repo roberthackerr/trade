@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import BrandLogo from '../components/BrandLogo';
+import BotChartPanel from '../components/BotChartPanel';
 import { useMarket } from '../contexts/MarketContext';
 import {
   formatBotAmount,
@@ -386,6 +387,9 @@ export default function BotPage() {
         </div>
       ) : (
         <div className="space-y-4">
+          {/* Live market chart of the bot's configured pair */}
+          <BotChartPanel />
+
           {/* Config panel */}
           <section className="panel p-4">
             {/* Pair */}
