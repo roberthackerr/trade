@@ -71,20 +71,6 @@ function resolveRecommendedDuration(
   return best;
 }
 
-/** Clamp the AI-suggested Margin leverage to [2, maxLeverage]; null for Spot. */
-function resolveRecommendedLeverage(
-  raw: number | null | undefined,
-  strategy: TradeStrategy,
-  maxLeverage: number,
-): number | null {
-  if (strategy !== 'margin') return null;
-  const max = Math.floor(maxLeverage);
-  if (!Number.isFinite(max) || max < 2) return null;
-  const numeric = Number(raw);
-  if (!Number.isFinite(numeric) || numeric < 2) return 2;
-  return Math.min(max, Math.max(2, Math.round(numeric)));
-}
-
 async function loadSeries(
   base: AnyCurrency,
   quote: AnyCurrency,
@@ -286,12 +272,12 @@ export async function POST(request: Request) {
     `Horizon de prédiction : ${horizonSec} secondes.`,
     `Stratégie demandée : ${
       requestedStrategy === 'margin'
-        ? `Margin OBLIGATOIRE (levier 2x à ${site.maxLeverage}x, achat Long si direction=up ou vente à découvert Short si direction=down, durée fixe obligatoire sans conservation libre)`
+        ? `Margin OBLIGATOIRE (levier choisi par l’utilisateur dans le panneau, achat Long si direction=up ou vente à découvert Short si direction=down, durée fixe obligatoire sans conservation libre)`
         : requestedStrategy === 'spot'
           ? 'Spot OBLIGATOIRE (achat comptant strictement 1x sans levier ; conservation libre sans expiration ou temporaire)'
           : 'au choix (Spot ou Margin selon les données et le risque — choisis Margin pour un signal directionnel fort, Long si up ou Short si down, et Spot pour un signal modéré)'
     }.`,
-    `Levier maximal autorisé en Margin : ${site.maxLeverage}x (${site.maxLeverage >= 2 ? 'Margin disponible' : 'Margin indisponible, donc Spot uniquement'}).`,
+    `Levier maximal autorisé en Margin : ${site.maxLeverage}x (${site.maxLeverage >= 2 ? 'Margin disponible' : 'Margin indisponible, donc Spot uniquement'}). L’IA ne prédit jamais le levier et ne doit jamais renvoyer ni imposer de valeur de levier.`,
     `Durées Spot autorisées (secondes, 0 = conserver sans expiration) : ${site.positionDurations.join(', ')}.`,
     `Durées Margin autorisées (secondes, durée fixe obligatoire, 0 interdit) : ${site.marginDurations.filter((sec) => sec > 0).join(', ')}.`,
     'Données complètes du marché à utiliser pour la prédiction :',
@@ -306,7 +292,7 @@ export async function POST(request: Request) {
     'Même avec une série courte ou quotidienne, donne la meilleure prédiction possible (confiance réduite si nécessaire) au lieu de répondre que les données sont insuffisantes.',
     `Langue de la réponse (summary, reasons, risk) : ${answerLanguage}. Garde les valeurs direction (up/down/neutral), strategy (spot/margin) et risk simples.`,
     'Choisis strategy (spot ou margin) — ne choisis pas Spot par défaut — puis recommendedDurationSec parmi les durées autorisées de cette stratégie. En Spot, 0 permet de garder la position sans expiration ; en Margin, 0 est interdit et une durée fixe positive est obligatoire.',
-    'En Margin, direction=up correspond à une position Long (achat) et direction=down à une position Short (vente à découvert). Si strategy = "margin", choisis aussi recommendedLeverage (entier entre 2 et le levier maximal autorisé) selon la volatilité et le risque de liquidation ; si strategy = "spot", mets recommendedLeverage à 1.',
+    'En Margin, direction=up correspond à une position Long (achat) et direction=down à une position Short (vente à découvert). Ne prédisez jamais de levier : aucun champ recommendedLeverage, aucune valeur de levier dans le résumé. L’utilisateur choisit lui-même son levier ; toi tu prédis uniquement l’achat ou la vente, la confiance, la stratégie et la durée.',
     'Explique clairement pourquoi le cours pourrait monter ou descendre sur cet horizon, en JSON uniquement.',
   ].join('\n');
 
@@ -340,11 +326,6 @@ export async function POST(request: Request) {
     horizonSec,
     finalStrategy !== 'margin',
   );
-  const recommendedLeverage = resolveRecommendedLeverage(
-    prediction.recommendedLeverage,
-    finalStrategy,
-    site.maxLeverage,
-  );
   const createdAt = Math.floor(Date.now() / 1000);
   const expiresAt = createdAt + horizonSec;
   const id = crypto.randomUUID();
@@ -367,7 +348,7 @@ export async function POST(request: Request) {
       prediction.predictedChangePct,
       finalStrategy,
       recommendedDurationSec,
-      recommendedLeverage,
+      null,
       prediction.summary,
       JSON.stringify(prediction.reasons),
       prediction.risk,
@@ -392,7 +373,6 @@ export async function POST(request: Request) {
         predictedChangePct: prediction.predictedChangePct,
         strategy: finalStrategy,
         recommendedDurationSec,
-        recommendedLeverage,
         summary: prediction.summary,
         reasons: prediction.reasons,
         risk: prediction.risk,

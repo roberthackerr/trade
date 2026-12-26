@@ -1179,7 +1179,6 @@ export default function InlineTradePanel({
           horizonSec?: number;
           strategy?: 'spot' | 'margin';
           recommendedDurationSec?: number | null;
-          recommendedLeverage?: number | null;
         };
         error?: string;
       };
@@ -1209,7 +1208,6 @@ export default function InlineTradePanel({
             horizonSec: prediction.horizonSec,
             strategy: prediction.strategy,
             recommendedDurationSec: prediction.recommendedDurationSec,
-            recommendedLeverage: prediction.recommendedLeverage,
           },
         }));
         const suggestedStrategy: TradeStrategy =
@@ -1223,14 +1221,6 @@ export default function InlineTradePanel({
             ? 'spot'
             : suggestedStrategy;
         setStrategy(nextStrategy);
-        if (nextStrategy === 'margin') {
-          const suggestedLeverage = Number(prediction.recommendedLeverage);
-          setLeverage(
-            Number.isFinite(suggestedLeverage) && suggestedLeverage >= 2
-              ? Math.min(Math.max(2, Math.round(suggestedLeverage)), maxLeverage)
-              : 2,
-          );
-        }
         const allowed = nextStrategy === 'margin' ? marginDurations : durations;
         const recDuration =
           typeof prediction.recommendedDurationSec === 'number' &&
@@ -1285,7 +1275,6 @@ export default function InlineTradePanel({
           horizonSec?: number;
           confidence?: number;
           strategy?: 'spot' | 'margin';
-          leverage?: number | null;
         }>
       ).detail;
       if (!detail) return;
@@ -1302,15 +1291,7 @@ export default function InlineTradePanel({
           ? 'spot'
           : requestedStrategy;
       setStrategy(nextStrategy);
-      let appliedLeverage: number | null = null;
-      if (nextStrategy === 'margin') {
-        const requestedLeverage = Number(detail.leverage);
-        appliedLeverage =
-          Number.isFinite(requestedLeverage) && requestedLeverage >= 2
-            ? Math.min(Math.max(2, Math.round(requestedLeverage)), maxLeverage)
-            : 2;
-        setLeverage(appliedLeverage);
-      }
+      // Leverage is never predicted or changed by AI: keep the user's choice.
       const allowed = nextStrategy === 'margin' ? marginDurations : durations;
       const wantedSec =
         typeof detail.durationSec === 'number' && Number.isFinite(detail.durationSec)
@@ -1354,7 +1335,6 @@ export default function InlineTradePanel({
             horizonSec: detail.horizonSec,
             strategy: nextStrategy,
             recommendedDurationSec: snappedSec,
-            recommendedLeverage: appliedLeverage,
           },
         }),
       );
@@ -1368,11 +1348,11 @@ export default function InlineTradePanel({
         }
         if (nextStrategy === 'margin') {
           // Margin Sell is a Short: no base holding is required; the prefilled
-          // strategy/duration/leverage are ready for the Vendre button.
+          // strategy/duration are ready for the Vendre button.
           notify(
             `${t('aiAppliedTitle')} · ${t('sellTrade')} ${t('positionShort')} · ${
               t('strategyMargin')
-            }${appliedLeverage ? ` ${appliedLeverage}x` : ''}${
+            }${
               Number.isFinite(sec) && sec > 0
                 ? ` · ${durationShortLabel(sec, language)}`
                 : ''
@@ -1394,7 +1374,7 @@ export default function InlineTradePanel({
       notify(
         `${t('aiAppliedTitle')} · ${t('buyTrade')} · ${
           nextStrategy === 'margin' ? t('strategyMargin') : t('strategySpot')
-        }${appliedLeverage ? ` ${appliedLeverage}x` : ''}${
+        }${
           Number.isFinite(sec) && sec > 0
             ? ` · ${durationShortLabel(sec, language)}`
             : ` · ${t('durationNone')}`
@@ -1411,7 +1391,6 @@ export default function InlineTradePanel({
     durations,
     marginDurations,
     strategy,
-    maxLeverage,
     marginAvailable,
     signedIn,
     baseBalance,

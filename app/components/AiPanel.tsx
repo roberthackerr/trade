@@ -31,7 +31,6 @@ type AiPrediction = {
   predictedChangePct: number;
   strategy?: 'spot' | 'margin';
   recommendedDurationSec?: number | null;
-  recommendedLeverage?: number | null;
   probabilityUp: number;
   targetPrice: number;
   invalidationPrice: number;
@@ -526,13 +525,6 @@ export default function AiPanel({
       prediction.recommendedDurationSec >= 0
         ? Math.round(prediction.recommendedDurationSec)
         : prediction.horizonSec;
-    const recommendedLeverageRaw = Number(prediction.recommendedLeverage);
-    const recommendedLeverage =
-      recommendedStrategy === 'margin'
-        ? Number.isFinite(recommendedLeverageRaw) && recommendedLeverageRaw >= 2
-          ? Math.round(recommendedLeverageRaw)
-          : 2
-        : null;
     window.dispatchEvent(
       new CustomEvent('arx-ai-apply-signal', {
         detail: {
@@ -543,13 +535,11 @@ export default function AiPanel({
           durationSec,
           horizonSec: prediction.horizonSec,
           confidence: prediction.confidence,
-          leverage: recommendedLeverage,
         },
       }),
     );
     const strategyLabel =
       recommendedStrategy === 'margin' ? t('strategyMargin') : t('strategySpot');
-    const leverageLabel = recommendedLeverage ? ` ${recommendedLeverage}x` : '';
     const durationLabel =
       durationSec === 0
         ? t('durationNone')
@@ -557,7 +547,7 @@ export default function AiPanel({
     pushToast({
       variant: 'success',
       title: t('aiAppliedTitle'),
-      body: `${base}/${quote} · ${side === 'buy' ? t('aiActionBuy') : t('aiActionSell')} · ${strategyLabel}${leverageLabel} · ${durationLabel}`,
+      body: `${base}/${quote} · ${side === 'buy' ? t('aiActionBuy') : t('aiActionSell')} · ${strategyLabel} · ${durationLabel}`,
     });
     closePanel();
   }
@@ -613,13 +603,6 @@ export default function AiPanel({
     prediction.recommendedDurationSec >= 0
       ? Math.round(prediction.recommendedDurationSec)
       : prediction?.horizonSec ?? 0;
-  const recLeverageRaw = Number(prediction?.recommendedLeverage);
-  const recLeverage =
-    recStrategy === 'margin'
-      ? Number.isFinite(recLeverageRaw) && recLeverageRaw >= 2
-        ? Math.round(recLeverageRaw)
-        : 2
-      : null;
 
   const fmtPrice = (value: number | null | undefined, code: AnyCurrency) => {
     if (value === null || value === undefined || !Number.isFinite(value)) return '—';
@@ -1055,12 +1038,6 @@ export default function AiPanel({
                               : durationShortLabel(recDuration, language)}
                           </span>
                         </span>
-                        {recLeverage !== null && (
-                          <span className="rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-surface)] px-2 py-1 font-mono text-[9.5px] font-bold uppercase tracking-wider text-[color:var(--text-secondary)]">
-                            {t('aiSuggestedLeverage')} ·{' '}
-                            <span className="text-[color:var(--accent)]">{recLeverage}x</span>
-                          </span>
-                        )}
                       </div>
                     )}
 

@@ -510,7 +510,6 @@ export default function RealTradingBar({
           side?: 'buy' | 'sell';
           durationSec?: number;
           strategy?: 'spot' | 'margin';
-          leverage?: number | null;
         }>
       ).detail;
       if (!detail) return;
@@ -528,15 +527,7 @@ export default function RealTradingBar({
           ? 'spot'
           : requestedStrategy;
       setStrategy(nextStrategy);
-      if (nextStrategy === 'margin') {
-        const maxLev = Math.max(2, site?.maxLeverage ?? 2);
-        const requestedLeverage = Number(detail.leverage);
-        setLeverage(
-          Number.isFinite(requestedLeverage) && requestedLeverage >= 2
-            ? Math.min(Math.max(2, Math.round(requestedLeverage)), maxLev)
-            : 2,
-        );
-      }
+      // AI signals never predict or overwrite leverage: keep the user's choice.
       const allowed = nextStrategy === 'margin' ? marginDurations : durations;
       const positives = allowed.filter((d) => d > 0);
       const rawSec =

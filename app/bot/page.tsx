@@ -24,6 +24,7 @@ import {
   DEFAULT_MARGIN_DURATIONS,
   durationShortLabel,
   isPairDisabled,
+  marginLeverageOptions,
   type TradeStrategy,
 } from '../lib/site-shared';
 
@@ -60,6 +61,7 @@ export default function BotPage() {
     nextRunAt,
     minInfo,
     stakeValidation,
+    botLeverage,
     updateConfig,
     start,
     stop,
@@ -522,8 +524,41 @@ export default function BotPage() {
                 })}
               </div>
               {marginAvailable && bot.strategy !== 'spot' && (
+                <div className="mt-3">
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-[color:var(--text-secondary)]">
+                      {t('botLeverageLabel')}
+                    </span>
+                    <span className="num font-mono text-[11px] font-bold text-[color:var(--accent)]">
+                      {botLeverage}x
+                    </span>
+                  </div>
+                  <div className="no-scrollbar flex items-center gap-1 overflow-x-auto pb-0.5">
+                    {marginLeverageOptions(maxLeverage).map((opt) => {
+                      const active = botLeverage === opt;
+                      return (
+                        <button
+                          key={opt}
+                          type="button"
+                          disabled={bot.active}
+                          aria-pressed={active}
+                          onClick={() => updateConfig({ leverage: opt })}
+                          className={`num h-7 shrink-0 rounded-lg border px-2.5 font-mono text-[11px] font-bold transition disabled:opacity-45 ${
+                            active
+                              ? 'border-transparent bg-[color:var(--accent)] text-[color:var(--accent-ink)]'
+                              : 'border-[color:var(--border-subtle)] bg-[color:var(--bg-canvas)] text-[color:var(--text-secondary)] hover:border-[color:var(--accent)]'
+                          }`}
+                        >
+                          {opt}x
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {marginAvailable && bot.strategy !== 'spot' && (
                 <p className="mt-1 text-[10.5px] leading-snug text-[color:var(--text-muted)]">
-                  {tf('botLeverageNote', { max: maxLeverage })}
+                  {tf('botLeverageNote', { leverage: botLeverage, max: maxLeverage })}
                 </p>
               )}
               {bot.strategy === 'margin' && !marginAvailable && (

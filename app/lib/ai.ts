@@ -52,8 +52,6 @@ export type AiPredictionResult = {
   strategy: TradeStrategy | null;
   /** Suggested position validity in seconds (0 = hold with no expiry). */
   recommendedDurationSec: number | null;
-  /** Suggested leverage for Margin (2..maxLeverage); null for Spot. */
-  recommendedLeverage: number | null;
   summary: string;
   reasons: string[];
   risk: string;
@@ -325,36 +323,6 @@ function normalizeDirection(value: unknown): AiDirection | null {
   return null;
 }
 
-/** Clamp a leverage value to [2, maxLeverage]; null when margin is unavailable. */
-function clampLeverage(
-  raw: number | null | undefined,
-  maxLeverage: number,
-  fallback = 2,
-): number | null {
-  const max = Math.floor(maxLeverage);
-  if (!Number.isFinite(max) || max < 2) return null;
-  const numeric = Number(raw);
-  const wanted =
-    Number.isFinite(numeric) && numeric >= 2 ? Math.round(numeric) : Math.round(fallback);
-  return Math.min(max, Math.max(2, wanted));
-}
-
-/** Conservative leverage used when the LLM did not provide one (or as fallback). */
-function fallbackLeverage(
-  confidence: number,
-  volatilityLevel: AiVolatility,
-  maxLeverage: number,
-): number | null {
-  const max = Math.floor(maxLeverage);
-  if (!Number.isFinite(max) || max < 2) return null;
-  let target = 2;
-  if (confidence >= 70) target = 3;
-  if (confidence >= 80 && volatilityLevel === 'low') target = 4;
-  if (volatilityLevel === 'high') target = 2;
-  if (volatilityLevel === 'medium') target = Math.min(target, 3);
-  return Math.min(max, Math.max(2, target));
-}
-
 /**
  * Pick the final strategy. A user-requested strategy always wins, then the
  * LLM verdict, and when neither is available (indicator fallback / missing AI
@@ -407,11 +375,6 @@ function predictionFromModelOutput(
     Number.isFinite(recommendedRaw) && recommendedRaw >= 0
       ? Math.round(recommendedRaw)
       : null;
-  const recommendedLeverageRaw = Number(parsed.recommendedLeverage);
-  const recommendedLeverage =
-    Number.isFinite(recommendedLeverageRaw) && recommendedLeverageRaw >= 2
-      ? Math.round(recommendedLeverageRaw)
-      : null;
   return {
     direction,
     confidence: Math.round(clampNumber(parsed.confidence, 50, 0, 100)),
@@ -419,7 +382,6 @@ function predictionFromModelOutput(
     // null lets buildTradeSignal infer Margin/Spot from the signal and risk.
     strategy: normalizeStrategy(parsed.strategy),
     recommendedDurationSec,
-    recommendedLeverage,
     summary:
       typeof parsed.summary === 'string' && parsed.summary.trim()
         ? parsed.summary.trim().slice(0, 320)
@@ -652,10 +614,6 @@ export function indicatorPrediction(
     volatilityLevel: indicators.volatilityLevel,
     maxLeverage,
   });
-  const leverage =
-    resolvedStrategy === 'margin'
-      ? fallbackLeverage(confidence, indicators.volatilityLevel, maxLeverage)
-      : null;
   const scale = Math.min(2.6, Math.max(0.12, Math.sqrt(Math.max(horizonSec, 15) / 300)));
   const momentumPart = (indicators.momentum10Pct ?? 0) * 0.22;
   const volPart = (Math.abs(score) / 3) * Math.max(0.05, indicators.volatilityPct ?? 0.15) * 0.55;
@@ -673,7 +631,7 @@ export function indicatorPrediction(
     indicators.trend === 'up' ? 'haussière' : indicators.trend === 'down' ? 'baissière' : 'sans tendance nette';
   const strategyLabel =
     resolvedStrategy === 'margin'
-      ? `Margin ${leverage ?? 2}x (${direction === 'down' ? 'Short' : 'Long'})`
+      ? `Margin (${direction === 'down' ? 'Short' : 'Long'})`
       : 'Spot 1x';
   return {
     direction,
@@ -681,7 +639,6 @@ export function indicatorPrediction(
     predictedChangePct: Math.round(predictedChangePct * 1000) / 1000,
     strategy: resolvedStrategy,
     recommendedDurationSec: horizonSec,
-    recommendedLeverage: leverage,
     summary: `Signal technique ${base}/${quote} sur ${horizonSec} s : tendance ${directionLabel} (score ${score >= 0 ? '+' : ''}${score}, tendance de fond ${trendLabel}) · ${strategyLabel}.${indicators.seriesPoints < 20 ? ` Série courte (${indicators.seriesPoints} points) : signal basé sur la tendance récente et la variation 24 h.` : ''}`,
     reasons: quant.reasons.slice(0, 5),
     risk,
@@ -731,8 +688,6 @@ export function buildTradeSignal(input: {
   let risk = quant.risk;
   let strategy: TradeStrategy = quant.strategy ?? 'spot';
   let recommendedDurationSec: number | null = quant.recommendedDurationSec;
-  let recommendedLeverage: number | null =
-    strategy === 'margin' ? (quant.recommendedLeverage ?? null) : null;
   let confluence: AiConfluence = 'technical';
   let source: 'ai' | 'indicators' = 'indicators';
   let provider: AiProvider | null = null;
@@ -758,18 +713,6 @@ export function buildTradeSignal(input: {
     });
     recommendedDurationSec =
       ai.recommendedDurationSec ?? quant.recommendedDurationSec;
-    recommendedLeverage =
-      strategy === 'margin'
-        ? clampLeverage(
-            ai.recommendedLeverage ?? quant.recommendedLeverage,
-            maxLeverage,
-            fallbackLeverage(
-              Math.round(ai.confidence),
-              indicators.volatilityLevel,
-              maxLeverage,
-            ) ?? 2,
-          )
-        : null;
     confidence = Math.round(
       clampNumber(
         45 +
@@ -836,17 +779,6 @@ export function buildTradeSignal(input: {
   }
   if (!(invalidationPrice > 0)) invalidationPrice = price > 0 ? price : 0;
 
-  if (strategy === 'margin') {
-    recommendedLeverage =
-      clampLeverage(
-        recommendedLeverage,
-        maxLeverage,
-        fallbackLeverage(confidence, indicators.volatilityLevel, maxLeverage) ?? 2,
-      ) ?? (maxLeverage >= 2 ? 2 : null);
-  } else {
-    recommendedLeverage = null;
-  }
-
   const action: AiTradeSignal['action'] =
     direction === 'up' && confidence >= 55
       ? 'buy'
@@ -860,7 +792,6 @@ export function buildTradeSignal(input: {
     predictedChangePct,
     strategy,
     recommendedDurationSec,
-    recommendedLeverage,
     summary,
     reasons,
     risk,
@@ -908,15 +839,15 @@ export const AI_SYSTEM_PROMPT = [
   'Tu dois prédire la variation de la paire sur l’horizon demandé, uniquement à partir des données fournies (prix, indicateurs techniques, momentum, volatilité).',
   'Tu dois aussi choisir la stratégie de position la plus adaptée parmi les DEUX stratégies disponibles (Spot et Margin) — ne choisis jamais Spot par défaut :',
   '- "spot" : achat comptant 1x, strictement sans levier, pour conserver l’actif librement (sans expiration) ou temporairement ; à privilégier quand le signal est modéré/incertain, en forte volatilité, ou quand l’utilisateur ne veut pas de risque de liquidation.',
-  '- "margin" : trading sur marge avec levier (2x à maxLeverage fourni dans le prompt), à la hausse (Long = buy) ou à la baisse (Short = sell sans détenir l’actif), pour amplifier un signal directionnel fort ; le levier est choisi avec prudence selon la volatilité et le risque de liquidation. Utilise Margin pour les signaux directionnels forts (hausse ou baisse), surtout si le prompt demande Margin.',
+  '- "margin" : trading sur marge avec levier (2x à maxLeverage fourni dans le prompt), à la hausse (Long = buy) ou à la baisse (Short = sell sans détenir l’actif), pour amplifier un signal directionnel fort. Le levier est toujours choisi par l’utilisateur dans le panneau : tu ne dois jamais prédire, recommander ou imposer une valeur de levier. Utilise Margin pour les signaux directionnels forts (hausse ou baisse), surtout si le prompt demande Margin.',
   'Respecte la stratégie demandée si elle est imposée dans le prompt ; sinon choisis toi-même spot ou margin selon les données, la force du signal et le risque. Ne refuse pas Margin quand le levier est disponible.',
   'Choisis recommendedDurationSec parmi les durées autorisées fournies pour la stratégie retenue. En Spot, 0 est autorisé pour une conservation sans expiration ; en Margin, 0 est interdit et une durée fixe positive est obligatoire.',
-  'Si strategy = "margin", choisis recommendedLeverage entre 2 et maxLeverage (fourni dans le prompt), prudent pour une volatilité élevée ; si strategy = "spot", mets recommendedLeverage à 1.',
+  'Ne prédisez jamais de levier : ne renvoyez aucun champ recommendedLeverage et ne mentionnez aucune valeur de levier dans le résumé. Concentre la prédiction sur l’achat ou la vente (direction) et la confiance.',
   'Tu ne dois jamais inventer de prix précis au-delà de la variation raisonnable, ni promettre de gains. Reste prudent mais concret : choisis up ou down dès qu’un biais directionnel existe, avec une confiance proportionnée (55 à 90), et ne réponds neutral que lorsque les signaux sont réellement équilibrés (confiance 45 à 55).',
   'Même avec des données limitées (série courte ou clôtures journalières), donne toujours la meilleure prédiction possible avec une confiance ajustée ; ne réponds jamais que les données sont insuffisantes.',
-  'Le résumé doit être pédagogique et actionnable (1 à 2 phrases claires pour accompagner l’utilisateur) et peut mentionner la stratégie (Spot ou Margin Long/Short), le levier et la durée conseillés. Les raisons doivent citer les données fournies (RSI, EMA/MACD, momentum, niveaux support/résistance) sans inventer de chiffres.',
+  'Le résumé doit être pédagogique et actionnable (1 à 2 phrases claires pour accompagner l’utilisateur) et peut mentionner la stratégie (Spot ou Margin Long/Short) et la durée conseillées, sans jamais parler de levier. Les raisons doivent citer les données fournies (RSI, EMA/MACD, momentum, niveaux support/résistance) sans inventer de chiffres.',
   'Sois concis et réponds directement en JSON, sans raisonnement détaillé ni texte autour.',
   'Réponds UNIQUEMENT avec un objet JSON valide, sans markdown ni texte autour, au format exact :',
-  '{"direction":"up|down|neutral","confidence":0-100,"predictedChangePct":number,"strategy":"spot|margin","recommendedDurationSec":number,"recommendedLeverage":number,"summary":"court résumé en français","reasons":["raison 1","raison 2"],"risk":"faible|moyen|élevé"}',
-  'predictedChangePct est la variation attendue en pourcent sur l’horizon (ex. 0.8 pour +0,8 %). En Spot uniquement, recommendedDurationSec = 0 signifie conserver la position sans expiration ; en Margin, recommendedDurationSec doit être une durée fixe positive autorisée. recommendedLeverage = 1 pour spot, entre 2 et maxLeverage pour margin (en Margin, direction=down correspond à une position Short).',
+  '{"direction":"up|down|neutral","confidence":0-100,"predictedChangePct":number,"strategy":"spot|margin","recommendedDurationSec":number,"summary":"court résumé en français","reasons":["raison 1","raison 2"],"risk":"faible|moyen|élevé"}',
+  'predictedChangePct est la variation attendue en pourcent sur l’horizon (ex. 0.8 pour +0,8 %). En Spot uniquement, recommendedDurationSec = 0 signifie conserver la position sans expiration ; en Margin, recommendedDurationSec doit être une durée fixe positive autorisée (en Margin, direction=down correspond à une position Short). Ne renvoie jamais de levier.',
 ].join('\n');

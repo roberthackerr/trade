@@ -65,6 +65,8 @@ export type BotState = {
   horizonSec: number;
   /** 'auto' lets the AI pick Spot or Margin (Long/Short); otherwise forces it. */
   strategy: BotStrategy;
+  /** Margin leverage chosen in the bot settings (2..maxLeverage); unused in Spot. */
+  leverage: number;
   stake: string;
   threshold: number;
   maxTrades: number;
@@ -109,7 +111,10 @@ export type BotStakeValidation =
     };
 
 type BotPatch = Partial<
-  Pick<BotState, 'base' | 'quote' | 'horizonSec' | 'strategy' | 'stake' | 'threshold' | 'maxTrades'>
+  Pick<
+    BotState,
+    'base' | 'quote' | 'horizonSec' | 'strategy' | 'leverage' | 'stake' | 'threshold' | 'maxTrades'
+  >
 >;
 
 type BotContextValue = {
@@ -121,6 +126,8 @@ type BotContextValue = {
   nextRunAt: number | null;
   minInfo: BotMinimumInfo;
   stakeValidation: BotStakeValidation;
+  /** Effective Margin leverage for the bot (clamped to the admin maximum). */
+  botLeverage: number;
   refreshSite: () => Promise<SiteSettings | null>;
   updateConfig: (patch: BotPatch) => void;
   start: () => Promise<boolean>;
@@ -139,6 +146,18 @@ const STORAGE_KEY = 'nrbtrade-bot-v1';
 const BOT_INTERVAL_MS = 30_000;
 const THRESHOLDS = [50, 60, 70, 80, 90, 95];
 const MAX_TRADES = [1, 3, 5, 10, 20, 50];
+/** Default Margin leverage for bot orders; AI never chooses leverage. */
+const DEFAULT_BOT_LEVERAGE = 2;
+
+/** Clamp a bot leverage setting to [2, maxLeverage]; 2 when Margin is disabled. */
+function clampBotLeverage(raw: unknown, maxLeverage: number): number {
+  const max = Math.floor(maxLeverage);
+  if (!Number.isFinite(max) || max < 2) return DEFAULT_BOT_LEVERAGE;
+  const numeric = Number(raw);
+  const wanted =
+    Number.isFinite(numeric) && numeric >= 2 ? Math.round(numeric) : DEFAULT_BOT_LEVERAGE;
+  return Math.min(max, Math.max(2, wanted));
+}
 
 function displayCodeFor(
   quotes: Record<AssetCode, PairQuote> | null,
@@ -595,6 +614,7 @@ export function BotProvider({ children }: { children: ReactNode }) {
     quote: pairQuote,
     horizonSec: DEFAULT_POSITION_DURATIONS[0],
     strategy: 'auto',
+    leverage: DEFAULT_BOT_LEVERAGE,
     stake: '',
     threshold: 70,
     maxTrades: 20,
@@ -667,6 +687,12 @@ export function BotProvider({ children }: { children: ReactNode }) {
             loaded?.strategy === 'margin'
               ? loaded.strategy
               : prev.strategy,
+          leverage:
+            typeof loaded?.leverage === 'number' &&
+            Number.isFinite(loaded.leverage) &&
+            loaded.leverage >= 2
+              ? Math.round(loaded.leverage)
+              : prev.leverage,
           stake: typeof loaded?.stake === 'string' ? loaded.stake : prev.stake,
           threshold: THRESHOLDS.includes(Number(loaded?.threshold))
             ? Number(loaded?.threshold)
@@ -714,6 +740,12 @@ export function BotProvider({ children }: { children: ReactNode }) {
     }
   }, [bot, hydrated]);
 
+  const maxLeverage = Math.max(1, Math.floor(site?.maxLeverage ?? 1));
+  const marginAvailable = maxLeverage >= 2;
+  const botLeverage = marginAvailable
+    ? clampBotLeverage(bot.leverage, maxLeverage)
+    : DEFAULT_BOT_LEVERAGE;
+
   const minInfo = useMemo(
     () =>
       computeBotMinimum(
@@ -723,9 +755,9 @@ export function BotProvider({ children }: { children: ReactNode }) {
         bot.quote,
         walletCurrency,
         bot.strategy,
-        2,
+        botLeverage,
       ),
-    [site, quotes, bot.base, bot.quote, walletCurrency, bot.strategy],
+    [site, quotes, bot.base, bot.quote, walletCurrency, bot.strategy, botLeverage],
   );
 
   const stakeValidation = useMemo(
@@ -739,7 +771,7 @@ export function BotProvider({ children }: { children: ReactNode }) {
         walletCurrency,
         bot.horizonSec,
         bot.strategy,
-        2,
+        botLeverage,
       ),
     [
       bot.stake,
@@ -750,6 +782,7 @@ export function BotProvider({ children }: { children: ReactNode }) {
       walletCurrency,
       bot.horizonSec,
       bot.strategy,
+      botLeverage,
     ],
   );
 
@@ -778,7 +811,7 @@ export function BotProvider({ children }: { children: ReactNode }) {
   const autoStakeKeyRef = useRef<string | null>(null);
   useEffect(() => {
     if (!hydrated || !siteLoaded || !minInfo.ready) return;
-    const key = `${bot.base}/${bot.quote}|${bot.strategy}|${minInfo.displayCode}`;
+    const key = `${bot.base}/${bot.quote}|${bot.strategy}|${bot.strategy === 'margin' ? botLeverage : 1}|${minInfo.displayCode}`;
     const previousKey = autoStakeKeyRef.current;
     autoStakeKeyRef.current = key;
     if (bot.active) return;
@@ -802,6 +835,7 @@ export function BotProvider({ children }: { children: ReactNode }) {
     bot.base,
     bot.quote,
     bot.strategy,
+    botLeverage,
     bot.stake,
     bot.active,
     updateConfig,
@@ -831,7 +865,7 @@ export function BotProvider({ children }: { children: ReactNode }) {
       ctxRef.current.walletCurrency,
       latest.horizonSec,
       latest.strategy,
-      2,
+      clampBotLeverage(latest.leverage, Math.max(1, Math.floor(freshSite.maxLeverage))),
     );
     if (!validation.ok) {
       setBot((prev) => ({
@@ -915,6 +949,7 @@ export function BotProvider({ children }: { children: ReactNode }) {
         transientFailure = true;
         throw new Error('Impossible de vérifier le prix minimum administrateur.');
       }
+      const preLeverage = clampBotLeverage(cfg.leverage, preSite.maxLeverage);
       const preCheck = validateBotStake(
         cfg.stake,
         preSite,
@@ -924,7 +959,7 @@ export function BotProvider({ children }: { children: ReactNode }) {
         walletCode,
         cfg.horizonSec,
         cfg.strategy,
-        2,
+        preLeverage,
       );
       if (!preCheck.ok) {
         throw new Error(preCheck.error);
@@ -960,7 +995,6 @@ export function BotProvider({ children }: { children: ReactNode }) {
           price: number;
           strategy?: 'spot' | 'margin';
           recommendedDurationSec?: number | null;
-          recommendedLeverage?: number | null;
         };
         error?: string;
       };
@@ -1019,17 +1053,7 @@ export function BotProvider({ children }: { children: ReactNode }) {
       }
       const tradeSide: 'buy' | 'sell' = pred.action === 'sell' ? 'sell' : 'buy';
       const resolvedLeverage =
-        resolvedStrategy === 'margin'
-          ? Math.min(
-              Math.max(2, maxLeverage),
-              Math.max(
-                2,
-                Math.round(
-                  Number(pred.recommendedLeverage) >= 2 ? Number(pred.recommendedLeverage) : 2,
-                ),
-              ),
-            )
-          : null;
+        resolvedStrategy === 'margin' ? preLeverage : null;
       const allowedDurations =
         resolvedStrategy === 'margin'
           ? preSite.marginDurations.filter((sec) => sec > 0)
@@ -1098,10 +1122,7 @@ export function BotProvider({ children }: { children: ReactNode }) {
       }
       const finalLeverage =
         resolvedStrategy === 'margin'
-          ? Math.min(
-              Math.max(2, Math.floor(tradeSite.maxLeverage)),
-              resolvedLeverage ?? 2,
-            )
+          ? clampBotLeverage(latestCfg.leverage, tradeSite.maxLeverage)
           : 1;
       const finalAllowedDurations =
         resolvedStrategy === 'margin'
@@ -1178,7 +1199,10 @@ export function BotProvider({ children }: { children: ReactNode }) {
       const reachedMax = nextCount >= latestCfg.maxTrades;
       setBot((prev) => ({
         ...prev,
-        lastSignal,
+        lastSignal: {
+          ...lastSignal,
+          leverage: resolvedStrategy === 'margin' ? finalLeverage : null,
+        },
         lastRunAt: Date.now(),
         tradesCount: nextCount,
         active: reachedMax ? false : prev.active,
@@ -1302,6 +1326,7 @@ export function BotProvider({ children }: { children: ReactNode }) {
         nextRunAt,
         minInfo,
         stakeValidation,
+        botLeverage,
         refreshSite,
         updateConfig,
         start,
