@@ -2,7 +2,12 @@ import { env } from 'cloudflare:workers';
 import { getFxSnapshot } from '@/app/lib/fx-server';
 import { getSiteSettings, isPairDisabled, minTotalMgaForPair } from '@/app/lib/site-settings';
 import { isAnyCurrency, isWalletCurrency, pairRate, type AnyCurrency } from '@/app/lib/pairs';
-import { normalizeTradeStrategy, type TradeStrategy } from '@/app/lib/site-shared';
+import {
+  normalizeTradeSource,
+  normalizeTradeStrategy,
+  type TradeSource,
+  type TradeStrategy,
+} from '@/app/lib/site-shared';
 import {
   ensureDemoAccount,
   getDemoBalances,
@@ -115,6 +120,8 @@ export async function POST(request: Request) {
     convertToMga?: unknown;
     /** Sell only: settle the quote proceeds into any currency (e.g. wallet currency). */
     convertToCurrency?: unknown;
+    /** Attribution: 'bot' for automated bot cycles, omitted/manual for user orders. */
+    source?: unknown;
     // Legacy MGA-only payload: { currency, side, amountForeign }.
     currency?: unknown;
     amountForeign?: unknown;
@@ -125,6 +132,7 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Données invalides.' }, { status: 400 });
   }
 
+  const source: TradeSource = normalizeTradeSource(body.source);
   const demoMode = user.demo_mode === 1;
   if (demoMode) await ensureDemoAccount(user.id, now);
   const walletCurrency: AnyCurrency = isWalletCurrency(user.wallet_currency)
@@ -173,6 +181,8 @@ export async function POST(request: Request) {
         minBaseMicro: 1,
         minTotalMga: 1,
         silent: true,
+        source: closed.trade.source,
+        internal: true,
       });
       if (conv.ok) {
         convertedCurrency = walletCurrency;
@@ -600,6 +610,8 @@ export async function POST(request: Request) {
               minBaseMicro: 1,
               minTotalMga: 1,
               silent: true,
+              source,
+              internal: true,
             });
             if (!fund.ok) {
               return Response.json({ error: fund.error }, { status: fund.status });
@@ -644,6 +656,8 @@ export async function POST(request: Request) {
           now,
           minBaseMicro: 1,
           minTotalMga: 1,
+          source,
+          internal: true,
         });
         if (!fund.ok) {
           const error =
@@ -687,6 +701,7 @@ export async function POST(request: Request) {
       totalMga: leveragePlan.totalMga,
       now,
       expiresAt: now + durationSec,
+      source,
     });
     if (!opened.ok) {
       return Response.json({ error: opened.error }, { status: opened.status });
@@ -764,6 +779,7 @@ export async function POST(request: Request) {
     expiresAt: durationSec > 0 ? now + durationSec : null,
     minBaseMicro,
     minTotalMga,
+    source,
   });
   if (!outcome.ok) {
     return Response.json({ error: outcome.error }, { status: outcome.status });
@@ -805,6 +821,8 @@ export async function POST(request: Request) {
       minBaseMicro: 1,
       minTotalMga: 1,
       silent: true,
+      source,
+      internal: true,
     });
     if (conv.ok) {
       convertedCurrency = settleCurrency;

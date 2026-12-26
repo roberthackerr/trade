@@ -46,6 +46,7 @@ type BotStats = {
   leverageTradesCount: number;
   openPositions: number;
   demo: boolean;
+  botOnly?: boolean;
 };
 
 const DEFAULT_HORIZONS = [15, 60, 300, 900, 3600];

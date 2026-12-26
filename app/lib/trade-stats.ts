@@ -11,6 +11,7 @@ type SpotTradeRow = {
   total_mga: number;
   base_currency: string | null;
   quote_currency: string | null;
+  is_internal: number;
 };
 
 type LeverageRow = {
@@ -27,15 +28,22 @@ type LeverageRow = {
 };
 
 export type UserTradeStats = {
-  /** Realized net P&L over all closed spot sells and closed/liquidated margin positions (MGA). */
+  /**
+   * Bot-only realized net P&L over closed bot spot positions and closed/liquidated
+   * bot margin positions (MGA). Manual orders and internal conversion legs are
+   * excluded from the trade count; bot funding/settlement legs are replayed only
+   * to keep the bot cost basis coherent.
+   */
   realizedPnlMga: number;
-  /** Total executed trades (spot executions + margin positions) in the active portfolio. */
+  /** Bot main executions: bot spot buys + bot margin positions. */
   tradesCount: number;
   spotTradesCount: number;
   leverageTradesCount: number;
-  /** Margin positions still open (no realized P&L yet). */
+  /** Bot margin positions still open (no realized P&L yet). */
   openPositions: number;
   demo: boolean;
+  /** Indicates that these figures only include bot-attributed executions. */
+  botOnly: true;
 };
 
 type Basis = { qtyMicro: bigint; costMga: number };
@@ -75,14 +83,19 @@ function ceilDiv(value: bigint, divisor: bigint): bigint {
 }
 
 /**
- * Replays the user's full ledger in chronological order to compute realized
- * P&L and trade count for the active portfolio (real wallet or demo).
+ * Replays the user's bot-attributed ledger in chronological order to compute
+ * realized P&L and trade count for the active portfolio (real wallet or demo).
+ * Manual orders (source = 'manual') are excluded entirely.
  *
  * Spot sells realize the difference between the MGA value of the proceeds and
  * the weighted-average MGA cost basis of the base currency sold. Closed or
  * liquidated margin positions realize their quoted P&L converted at their
  * entry MGA valuation, with losses capped at the posted margin (settlement
  * never credits below zero).
+ *
+ * Closing sells and funding/settlement conversions carry source = 'bot' and
+ * is_internal = 1 so the P&L replay stays coherent, while the public trade
+ * count only includes main bot executions (is_internal = 0).
  */
 export async function getUserTradeStats(
   userId: string,
@@ -92,9 +105,9 @@ export async function getUserTradeStats(
   const [spotRes, leverageRes] = await Promise.all([
     env.DB.prepare(
       `SELECT id, currency, side, amount_micro, quote_amount_micro, total_mga,
-              base_currency, quote_currency
+              base_currency, quote_currency, is_internal
        FROM ${tradesTable}
-       WHERE user_id = ?
+       WHERE user_id = ? AND source = 'bot'
        ORDER BY created_at ASC, rowid ASC`,
     )
       .bind(userId)
@@ -104,7 +117,8 @@ export async function getUserTradeStats(
               notional_micro, margin_micro, entry_total_mga, status,
               close_rate_micro
        FROM wallet_leverage_positions
-       WHERE user_id = ? AND demo = ?`,
+       WHERE user_id = ? AND demo = ? AND source = 'bot'
+       ORDER BY opened_at ASC, rowid ASC`,
     )
       .bind(userId, demo ? 1 : 0)
       .all<LeverageRow>(),
@@ -187,12 +201,15 @@ export async function getUserTradeStats(
     }
   }
 
+  const spotMainCount = spotRows.filter((row) => !row.is_internal).length;
+
   return {
     realizedPnlMga,
-    tradesCount: spotRows.length + leverageRows.length,
-    spotTradesCount: spotRows.length,
+    tradesCount: spotMainCount + leverageRows.length,
+    spotTradesCount: spotMainCount,
     leverageTradesCount: leverageRows.length,
     openPositions,
     demo,
+    botOnly: true,
   };
 }

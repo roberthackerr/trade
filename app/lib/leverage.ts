@@ -11,7 +11,7 @@ import {
   formatMoneyUnits,
 } from './notifications';
 import { pairRate, type AnyCurrency } from './pairs';
-import type { TradeStrategy } from './site-shared';
+import { normalizeTradeSource, type TradeSource, type TradeStrategy } from './site-shared';
 
 const MICRO = BigInt(1_000_000);
 
@@ -58,6 +58,7 @@ interface PositionRow {
   closed_at: number | null;
   close_rate_micro: number | null;
   close_reason: string | null;
+  source?: string | null;
 }
 
 function rowToView(row: PositionRow): LeveragePositionView {
@@ -92,7 +93,7 @@ function rowToView(row: PositionRow): LeveragePositionView {
 const POSITION_COLUMNS = `id, user_id, demo, base_currency, quote_currency,
   strategy, side, amount_micro, entry_rate_micro, notional_micro, margin_micro, leverage,
   entry_total_mga, status, opened_at, expires_at, closed_at,
-  close_rate_micro, close_reason`;
+  close_rate_micro, close_reason, source`;
 
 export async function getLeveragePositions(
   userId: string,
@@ -131,6 +132,8 @@ export async function openLeveragePosition(input: {
   totalMga: number;
   now: number;
   expiresAt?: number | null;
+  /** Who opened this margin position: manual user order (default) or automated bot. */
+  source?: TradeSource;
 }): Promise<OpenLeverageOutcome> {
   const { userId, demo, base, quote, baseMicro, now } = input;
   if (!(input.leverage >= 2)) {
@@ -170,12 +173,13 @@ export async function openLeveragePosition(input: {
 
   const strategy: TradeStrategy = 'margin';
   const side: LeverageSide = input.side === 'short' ? 'short' : 'long';
+  const source: TradeSource = input.source === 'bot' ? 'bot' : 'manual';
   const insertStatement = env.DB.prepare(
     `INSERT INTO wallet_leverage_positions
        (id, user_id, demo, base_currency, quote_currency, strategy, side, amount_micro,
         entry_rate_micro, notional_micro, margin_micro, leverage,
-        entry_total_mga, status, opened_at, expires_at, updated_at)
-     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ? WHERE changes() = 1`,
+        entry_total_mga, status, opened_at, expires_at, updated_at, source)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ? WHERE changes() = 1`,
   ).bind(
     id,
     userId,
@@ -193,6 +197,7 @@ export async function openLeveragePosition(input: {
     now,
     input.expiresAt ?? null,
     now,
+    source,
   );
 
   const results = await env.DB.batch([debitStatement, insertStatement]);
@@ -248,6 +253,7 @@ export type CloseLeverageOutcome =
         creditedQuoteMicro: number;
         closeReason: string;
         liquidated: boolean;
+        source: TradeSource;
       };
     }
   | { ok: false; status: number; error: string };
@@ -289,6 +295,7 @@ export async function closeLeveragePosition(input: {
   }
   const base = row.base_currency as AnyCurrency;
   const quote = row.quote_currency as AnyCurrency;
+  const source: TradeSource = normalizeTradeSource(row.source);
   const positionSide: LeverageSide = row.side === 'short' ? 'short' : 'long';
   const pair = pairRate(input.snapshot.quotes, base, quote);
   const exitPrice = positionSide === 'short' ? pair?.ask ?? 0 : pair?.bid ?? 0;
@@ -424,6 +431,7 @@ export async function closeLeveragePosition(input: {
       creditedQuoteMicro: Number(settleMicro),
       closeReason: reason,
       liquidated,
+      source,
     },
   };
 }
@@ -531,6 +539,8 @@ export async function processDueLeveragePositions(input: {
         minBaseMicro: 1,
         minTotalMga: 1,
         silent: true,
+        source: result.trade.source,
+        internal: true,
       });
     }
   }

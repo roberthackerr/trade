@@ -7,7 +7,13 @@
 
 export type AnnouncementLevel = 'info' | 'warning' | 'success';
 export type TradeStrategy = 'spot' | 'margin';
+export type TradeSource = 'manual' | 'bot';
 export const TRADE_STRATEGIES = ['margin', 'spot'] as const;
+
+/** Normalize an attribution marker; anything other than an explicit bot order is manual. */
+export function normalizeTradeSource(raw: unknown): TradeSource {
+  return typeof raw === 'string' && raw.trim().toLowerCase() === 'bot' ? 'bot' : 'manual';
+}
 
 /** Normalize an incoming trade strategy ('spot' or 'margin'); unknown values return null. */
 export function normalizeTradeStrategy(raw: unknown): TradeStrategy | null {

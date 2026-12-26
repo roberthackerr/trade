@@ -135,6 +135,8 @@ export async function ensureCurrencyFunds(input: {
       minBaseMicro: 1,
       minTotalMga: 1,
       silent: true,
+      source: 'manual',
+      internal: true,
     });
     if (!outcome.ok) continue;
     const received = BigInt(

@@ -169,6 +169,7 @@ export async function resetDemoPortfolio(userId: string) {
   const now = Math.floor(Date.now() / 1000);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM demo_trades WHERE user_id = ?').bind(userId),
+    env.DB.prepare('DELETE FROM wallet_leverage_positions WHERE user_id = ? AND demo = 1').bind(userId),
     env.DB.prepare('DELETE FROM demo_holdings WHERE user_id = ?').bind(userId),
     env.DB.prepare(
       `INSERT INTO demo_accounts (user_id, balance, updated_at) VALUES (?, ?, ?)

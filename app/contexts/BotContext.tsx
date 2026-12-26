@@ -803,6 +803,7 @@ export function BotProvider({ children }: { children: ReactNode }) {
           strategy: resolvedStrategy,
           amount: planBaseAmount,
           durationSec: finalDuration,
+          source: 'bot',
           ...(resolvedStrategy === 'margin' ? { leverage: finalLeverage } : {}),
         }),
         cache: 'no-store',

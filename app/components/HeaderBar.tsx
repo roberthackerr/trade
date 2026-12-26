@@ -48,6 +48,130 @@ function getAntananarivoStatus() {
   return { timeStr: `${map.hour}:${map.minute}:${map.second}`, isMidOpen };
 }
 
+type MenuIconName =
+  | 'wallet'
+  | 'history'
+  | 'settings'
+  | 'admin'
+  | 'bot'
+  | 'chart'
+  | 'markets'
+  | 'convert'
+  | 'learn'
+  | 'sun'
+  | 'moon'
+  | 'globe'
+  | 'logout';
+
+function MenuIcon({ name, className = 'h-4 w-4' }: { name: MenuIconName; className?: string }) {
+  const common = {
+    viewBox: '0 0 24 24',
+    className,
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.8,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true,
+  };
+  switch (name) {
+    case 'wallet':
+      return (
+        <svg {...common}>
+          <path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h11a2 2 0 0 1 2 2v1" />
+          <rect x="3.5" y="7.5" width="17" height="11.5" rx="2.5" />
+          <path d="M16 13.2h2" />
+        </svg>
+      );
+    case 'history':
+      return (
+        <svg {...common}>
+          <path d="M3.5 12a8.5 8.5 0 1 0 2.5-6" />
+          <path d="M3.5 4.5V9H8" />
+          <path d="M12 7.5V12l3 1.8" />
+        </svg>
+      );
+    case 'settings':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
+        </svg>
+      );
+    case 'admin':
+      return (
+        <svg {...common}>
+          <path d="M12 3 5 6v5c0 4.4 3 8 7 10 4-2 7-5.6 7-10V6l-7-3Z" />
+          <path d="m9.5 12.2 1.8 1.8 3.5-3.8" />
+        </svg>
+      );
+    case 'bot':
+      return (
+        <svg {...common}>
+          <rect x="4" y="7" width="16" height="12" rx="3" />
+          <path d="M9 3v4M15 3v4M9 12h.01M15 12h.01M9 16h6" />
+        </svg>
+      );
+    case 'chart':
+      return (
+        <svg {...common}>
+          <path d="M4 19V5M4 19h16" />
+          <path d="m7 15 3.5-4 3 2.5L18 8" />
+        </svg>
+      );
+    case 'markets':
+      return (
+        <svg {...common}>
+          <path d="M4 6h16M4 12h16M4 18h16" />
+          <circle cx="8" cy="6" r="1.4" fill="currentColor" stroke="none" />
+          <circle cx="15" cy="12" r="1.4" fill="currentColor" stroke="none" />
+          <circle cx="10" cy="18" r="1.4" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case 'convert':
+      return (
+        <svg {...common}>
+          <path d="M4 8h14M14 4l4 4-4 4" />
+          <path d="M20 16H6M10 12l-4 4 4 4" />
+        </svg>
+      );
+    case 'learn':
+      return (
+        <svg {...common}>
+          <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z" />
+          <path d="M4 19a2.5 2.5 0 0 1 2.5-2.5H20" />
+        </svg>
+      );
+    case 'sun':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="4.2" />
+          <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" />
+        </svg>
+      );
+    case 'moon':
+      return (
+        <svg {...common}>
+          <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" />
+        </svg>
+      );
+    case 'globe':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M3 12h18M12 3c2.6 2.5 2.6 15.5 0 18M12 3c-2.6 2.5-2.6 15.5 0 18" />
+        </svg>
+      );
+    case 'logout':
+      return (
+        <svg {...common}>
+          <path d="M9 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H9" />
+          <path d="M15 8l4 4-4 4M19 12H9" />
+        </svg>
+      );
+  }
+}
+
 export default function HeaderBar() {
   const { language, setLanguage, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
@@ -185,14 +309,30 @@ export default function HeaderBar() {
     { href: '/learn', label: t('navLearn'), match: '/learn' },
   ];
 
+  const accountMenuLinks: { href: string; label: string; desc: string; icon: MenuIconName; match: string }[] = [
+    { href: '/wallet', label: t('navWallet'), desc: t('menuWalletDesc'), icon: 'wallet', match: '/wallet' },
+    { href: '/wallet/history', label: t('navHistory'), desc: t('menuHistoryDesc'), icon: 'history', match: '/wallet/history' },
+    { href: '/settings', label: t('navSettings'), desc: t('menuSettingsDesc'), icon: 'settings', match: '/settings' },
+    ...(user?.is_admin === 1
+      ? [{ href: '/admin', label: 'Admin', desc: t('menuAdminDesc'), icon: 'admin' as const, match: '/admin' }]
+      : []),
+  ];
+  const tradingMenuLinks: { href: string; label: string; desc: string; icon: MenuIconName; match: string }[] = [
+    { href: '/bot', label: t('navBot'), desc: t('menuBotDesc'), icon: 'bot', match: '/bot' },
+    { href: `/chart?pair=${selectedCurrency}`, label: t('navChart'), desc: t('menuChartDesc'), icon: 'chart', match: '/chart' },
+    { href: '/markets', label: t('navMarkets'), desc: t('menuMarketsDesc'), icon: 'markets', match: '/markets' },
+    { href: `/convert?pair=${selectedCurrency}`, label: t('navConvert'), desc: t('navConvert'), icon: 'convert', match: '/convert' },
+    { href: '/learn', label: t('navLearn'), desc: t('menuLearnDesc'), icon: 'learn', match: '/learn' },
+  ];
+
   return (
     <header className="sticky top-0 z-40 border-b border-[color:var(--border-subtle)] bg-[color:var(--bg-canvas)]/90 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
+      <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-1.5 px-2 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
         {/* Brand */}
-        <a href="/" className="flex shrink-0 items-center gap-2 no-underline sm:gap-3">
-          <BrandLogo className="h-8 w-8 sm:h-9 sm:w-9" />
+        <a href="/" className="flex shrink-0 items-center gap-1.5 no-underline sm:gap-3">
+          <BrandLogo className="h-7 w-7 sm:h-9 sm:w-9" />
           <span className="leading-tight">
-            <span className="block text-[15px] font-semibold tracking-[0.02em] text-[color:var(--text-primary)]">
+            <span className="block text-[14px] font-semibold tracking-[0.02em] text-[color:var(--text-primary)] sm:text-[15px]">
               <BrandWordmark />
             </span>
             <span className="hidden text-[11px] text-[color:var(--text-muted)] sm:block">{t('brandSub')}</span>
@@ -221,7 +361,7 @@ export default function HeaderBar() {
         </nav>
 
         {/* Controls */}
-        <div className="flex items-center gap-1 sm:gap-2">
+        <div className="flex items-center gap-0.5 sm:gap-2">
           {user?.demo_mode === 1 && (
             <a
               href="/settings"
@@ -357,94 +497,235 @@ export default function HeaderBar() {
                 <div
                   role="menu"
                   aria-label={t('userMenu')}
-                  className="absolute right-0 top-full z-50 mt-2 w-60 overflow-hidden rounded-2xl border border-[color:var(--border-strong)] bg-[color:var(--bg-surface)] shadow-2xl"
+                  className="absolute right-0 top-full z-50 mt-2 flex max-h-[calc(100dvh-5rem)] w-[min(20rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-2xl border border-[color:var(--border-strong)] bg-[color:var(--bg-surface)] shadow-2xl"
                 >
-                  <div className="flex items-center gap-3 border-b border-[color:var(--border-subtle)] px-3.5 py-3">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[linear-gradient(145deg,#34d399_0%,#059669_58%,#0284c7_125%)] text-sm font-black text-white">
-                      {avatarInitial}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-bold text-[color:var(--text-primary)]">
-                        {user.name}
-                      </p>
-                      <p className="truncate text-[11px] text-[color:var(--text-muted)]">
-                        {user.email}
-                      </p>
-                      {(user.demo_mode === 1 || user.is_admin === 1) && (
-                        <div className="mt-1 flex flex-wrap items-center gap-1">
-                          {user.demo_mode === 1 && (
-                            <span
-                              className="rounded-md px-1.5 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider"
-                              style={{
-                                background: 'color-mix(in srgb, #f59e0b 18%, transparent)',
-                                color: '#f59e0b',
-                              }}
-                            >
-                              {t('demoBadge')}
-                            </span>
-                          )}
-                          {user.is_admin === 1 && (
-                            <span className="rounded-md bg-[color:var(--accent-soft)] px-1.5 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-[color:var(--accent)]">
-                              Admin
-                            </span>
-                          )}
+                  <div className="relative shrink-0 overflow-hidden border-b border-[color:var(--border-subtle)] px-3.5 py-3">
+                    <div
+                      aria-hidden
+                      className="pointer-events-none absolute -right-8 -top-12 h-32 w-32 rounded-full blur-2xl"
+                      style={{ background: 'color-mix(in srgb, var(--accent) 26%, transparent)' }}
+                    />
+                    <div
+                      aria-hidden
+                      className="pointer-events-none absolute -bottom-16 left-8 h-24 w-24 rounded-full blur-2xl"
+                      style={{ background: 'rgba(56, 189, 248, 0.16)' }}
+                    />
+                    <div className="relative flex items-center gap-3">
+                      <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[linear-gradient(145deg,#34d399_0%,#059669_58%,#0284c7_125%)] text-[14px] font-black text-white shadow-lg">
+                        {avatarInitial}
+                        <span
+                          aria-hidden
+                          className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-[color:var(--bg-surface)] ${
+                            user.demo_mode === 1 ? 'bg-amber-400' : 'bg-[color:var(--positive)]'
+                          }`}
+                        />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13.5px] font-bold text-[color:var(--text-primary)]">
+                          {user.name}
+                        </p>
+                        <p className="truncate text-[11px] text-[color:var(--text-muted)]">
+                          {user.email}
+                        </p>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                          <span
+                            className="rounded-md px-1.5 py-0.5 font-mono text-[8.5px] font-black uppercase tracking-wider"
+                            style={{
+                              background:
+                                user.demo_mode === 1
+                                  ? 'color-mix(in srgb, #f59e0b 18%, transparent)'
+                                  : 'var(--accent-soft)',
+                              color: user.demo_mode === 1 ? '#f59e0b' : 'var(--accent)',
+                            }}
+                          >
+                            {user.demo_mode === 1 ? t('demoBadge') : t('settingsAccountTypeReal')}
+                          </span>
+                          <span className="rounded-md bg-[color:var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[8.5px] font-black uppercase tracking-wider text-[color:var(--text-muted)]">
+                            {user.is_admin === 1 ? t('settingsRoleAdmin') : t('settingsRoleMember')}
+                          </span>
                         </div>
-                      )}
+                      </div>
                     </div>
                   </div>
-                  <div className="p-1">
-                    <a
-                      href="/wallet"
-                      role="menuitem"
-                      onClick={() => setUserMenuOpen(false)}
-                      className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12.5px] font-semibold text-[color:var(--text-secondary)] no-underline transition hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text-primary)]"
+
+                  <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
+                    <p className="px-2 pb-1 pt-1 text-[9.5px] font-bold uppercase tracking-[0.14em] text-[color:var(--text-muted)]">
+                      {t('menuAccountSection')}
+                    </p>
+                    {accountMenuLinks.map((item) => {
+                      const active = path === item.match;
+                      return (
+                        <a
+                          key={item.href}
+                          href={item.href}
+                          role="menuitem"
+                          aria-current={active ? 'page' : undefined}
+                          onClick={() => setUserMenuOpen(false)}
+                          className={`flex items-center gap-2.5 rounded-xl px-2 py-1.5 no-underline transition ${
+                            active
+                              ? 'bg-[color:var(--accent-soft)]'
+                              : 'hover:bg-[color:var(--bg-hover)]'
+                          }`}
+                        >
+                          <span
+                            className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg border ${
+                              active
+                                ? 'border-[color:var(--accent)]/30 bg-[color:var(--bg-surface)] text-[color:var(--accent)]'
+                                : 'border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)] text-[color:var(--text-secondary)]'
+                            }`}
+                          >
+                            <MenuIcon name={item.icon} />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span
+                              className={`block truncate text-[12.5px] font-semibold ${
+                                active
+                                  ? 'text-[color:var(--accent)]'
+                                  : 'text-[color:var(--text-primary)]'
+                              }`}
+                            >
+                              {item.label}
+                            </span>
+                            <span className="mt-0.5 block truncate text-[10.5px] leading-tight text-[color:var(--text-muted)]">
+                              {item.desc}
+                            </span>
+                          </span>
+                        </a>
+                      );
+                    })}
+
+                    <div className="my-1.5 h-px bg-[color:var(--border-subtle)]" />
+                    <p className="px-2 pb-1 pt-0.5 text-[9.5px] font-bold uppercase tracking-[0.14em] text-[color:var(--text-muted)]">
+                      {t('menuTradingSection')}
+                    </p>
+                    {tradingMenuLinks.map((item) => {
+                      const active = path === item.match;
+                      return (
+                        <a
+                          key={item.href}
+                          href={item.href}
+                          role="menuitem"
+                          aria-current={active ? 'page' : undefined}
+                          onClick={() => setUserMenuOpen(false)}
+                          className={`flex items-center gap-2.5 rounded-xl px-2 py-1.5 no-underline transition ${
+                            active
+                              ? 'bg-[color:var(--accent-soft)]'
+                              : 'hover:bg-[color:var(--bg-hover)]'
+                          }`}
+                        >
+                          <span
+                            className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg border ${
+                              active
+                                ? 'border-[color:var(--accent)]/30 bg-[color:var(--bg-surface)] text-[color:var(--accent)]'
+                                : 'border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)] text-[color:var(--text-secondary)]'
+                            }`}
+                          >
+                            <MenuIcon name={item.icon} />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span
+                              className={`block truncate text-[12.5px] font-semibold ${
+                                active
+                                  ? 'text-[color:var(--accent)]'
+                                  : 'text-[color:var(--text-primary)]'
+                              }`}
+                            >
+                              {item.label}
+                            </span>
+                            <span className="mt-0.5 block truncate text-[10.5px] leading-tight text-[color:var(--text-muted)]">
+                              {item.desc}
+                            </span>
+                          </span>
+                        </a>
+                      );
+                    })}
+
+                    <div className="my-1.5 h-px bg-[color:var(--border-subtle)]" />
+                    <p className="px-2 pb-1 pt-0.5 text-[9.5px] font-bold uppercase tracking-[0.14em] text-[color:var(--text-muted)]">
+                      {t('menuPreferencesSection')}
+                    </p>
+                    <button
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={theme === 'light'}
+                      onClick={toggleTheme}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition hover:bg-[color:var(--bg-hover)]"
                     >
-                      <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                        <path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h11a2 2 0 0 1 2 2v1" />
-                        <rect x="3.5" y="7.5" width="17" height="11.5" rx="2.5" />
-                        <path d="M16 13.2h2" />
-                      </svg>
-                      {t('myAccount')}
-                    </a>
-                    <a
-                      href="/settings"
-                      role="menuitem"
-                      onClick={() => setUserMenuOpen(false)}
-                      className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12.5px] font-semibold text-[color:var(--text-secondary)] no-underline transition hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text-primary)]"
-                    >
-                      <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                        <circle cx="12" cy="12" r="3" />
-                        <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
-                      </svg>
-                      {t('navSettings')}
-                    </a>
-                    {user.is_admin === 1 && (
-                      <a
-                        href="/admin"
-                        role="menuitem"
-                        onClick={() => setUserMenuOpen(false)}
-                        className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12.5px] font-semibold text-[color:var(--text-secondary)] no-underline transition hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text-primary)]"
+                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)] text-[color:var(--text-secondary)]">
+                        <MenuIcon name={theme === 'dark' ? 'moon' : 'sun'} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[12.5px] font-semibold text-[color:var(--text-primary)]">
+                          {t('settingsTheme')}
+                        </span>
+                        <span className="mt-0.5 block text-[10.5px] leading-tight text-[color:var(--text-muted)]">
+                          {theme === 'dark' ? t('themeDark') : t('themeLight')}
+                        </span>
+                      </span>
+                      <span
+                        aria-hidden
+                        className={`relative h-5 w-9 shrink-0 rounded-full border transition ${
+                          theme === 'light'
+                            ? 'border-[color:var(--accent)]/40 bg-[color:var(--accent)]'
+                            : 'border-[color:var(--border-strong)] bg-[color:var(--bg-elevated)]'
+                        }`}
                       >
-                        <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                          <path d="M12 3 5 6v5c0 4.4 3 8 7 10 4-2 7-5.6 7-10V6l-7-3Z" />
-                          <path d="m9.5 12.2 1.8 1.8 3.5-3.8" />
-                        </svg>
-                        Admin
-                      </a>
-                    )}
+                        <span
+                          className={`absolute top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full bg-white shadow transition-all ${
+                            theme === 'light' ? 'left-[18px]' : 'left-[3px]'
+                          }`}
+                        />
+                      </span>
+                    </button>
+                    <div className="flex items-center gap-2.5 rounded-xl px-2 py-1.5">
+                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)] text-[color:var(--text-secondary)]">
+                        <MenuIcon name="globe" />
+                      </span>
+                      <span className="min-w-0 flex-1 text-[12.5px] font-semibold text-[color:var(--text-primary)]">
+                        {t('settingsLanguage')}
+                      </span>
+                      <div
+                        role="group"
+                        aria-label={t('settingsLanguage')}
+                        className="flex shrink-0 items-center rounded-lg border border-[color:var(--border-subtle)] bg-[color:var(--bg-canvas)] p-0.5"
+                      >
+                        {languages.map((item) => {
+                          const active = language === item.code;
+                          return (
+                            <button
+                              key={item.code}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={active}
+                              onClick={() => {
+                                setLanguage(item.code);
+                                setUserMenuOpen(false);
+                              }}
+                              className={`rounded-md px-2 py-1 font-mono text-[10px] font-bold transition ${
+                                active
+                                  ? 'bg-[color:var(--accent)] text-[color:var(--accent-ink)]'
+                                  : 'text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)]'
+                              }`}
+                            >
+                              {item.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
-                  <div className="border-t border-[color:var(--border-subtle)] p-1">
+
+                  <div className="shrink-0 border-t border-[color:var(--border-subtle)] bg-[color:var(--bg-elevated)]/50 p-1.5">
                     <button
                       type="button"
                       role="menuitem"
                       disabled={signingOut}
                       onClick={() => void handleSignOut()}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-semibold text-[color:var(--negative)] transition hover:bg-[color:var(--bg-hover)] disabled:opacity-50"
+                      className="flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left text-[12.5px] font-semibold text-[color:var(--negative)] transition hover:bg-[color:var(--bg-hover)] disabled:opacity-50"
                     >
-                      <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                        <path d="M9 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H9" />
-                        <path d="M15 8l4 4-4 4M19 12H9" />
-                      </svg>
+                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[color:var(--negative)]/20 bg-[color:var(--negative)]/10">
+                        <MenuIcon name="logout" />
+                      </span>
                       {signingOut ? '…' : t('signOut')}
                     </button>
                   </div>

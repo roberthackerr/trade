@@ -7,7 +7,7 @@ import {
   formatMoneyUnits,
 } from './notifications';
 import { isWalletCurrency, pairRate, type AnyCurrency } from './pairs';
-import type { TradeStrategy } from './site-shared';
+import { normalizeTradeSource, type TradeSource, type TradeStrategy } from './site-shared';
 import { getHoldings } from './trading';
 
 export const MICRO = BigInt(1_000_000);
@@ -113,6 +113,10 @@ export async function executeSpotTrade(input: {
   minTotalMga?: number;
   /** Internal conversion sweeps stay silent (no gain/loss notification). */
   silent?: boolean;
+  /** Who initiated this execution: manual user order (default) or automated bot. */
+  source?: TradeSource;
+  /** True for funding/settlement legs derived from another order. */
+  internal?: boolean;
 }): Promise<TradeOutcome> {
   const { userId, demoMode, base, quote, side, baseMicro, snapshot, now } = input;
   const minBaseMicro = input.minBaseMicro ?? MIN_BASE_MICRO;
@@ -185,6 +189,8 @@ export async function executeSpotTrade(input: {
 
   const tradeId = crypto.randomUUID();
   const strategy: TradeStrategy = input.strategy === 'margin' ? 'margin' : 'spot';
+  const source: TradeSource = input.source === 'bot' ? 'bot' : 'manual';
+  const isInternal = input.internal === true ? 1 : 0;
   const accountsTable = demoMode ? 'demo_accounts' : 'wallet_accounts';
   const holdingsTable = demoMode ? 'demo_holdings' : 'wallet_holdings';
   const tradesTable = demoMode ? 'demo_trades' : 'wallet_trades';
@@ -233,8 +239,8 @@ export async function executeSpotTrade(input: {
     `INSERT INTO ${tradesTable}
        (id, user_id, currency, side, strategy, amount_micro, rate_micro, total_mga,
         base_currency, quote_currency, quote_amount_micro, created_at,
-        expires_at, expiry_status)
-     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1`,
+        expires_at, expiry_status, source, is_internal)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1`,
   ).bind(
     tradeId,
     userId,
@@ -250,6 +256,8 @@ export async function executeSpotTrade(input: {
     now,
     expiresAt,
     expiresAt ? 'open' : null,
+    source,
+    isInternal,
   );
 
   // Realized PnL on sells (real portfolio only): the weighted-average cost
@@ -352,10 +360,11 @@ export async function closeTimedTradeEarly(input: {
   const tradesTable = input.demoMode ? 'demo_trades' : 'wallet_trades';
   const holdingsTable = input.demoMode ? 'demo_holdings' : 'wallet_holdings';
   const row = await env.DB.prepare(
-    `SELECT id, base_currency, quote_currency, strategy, amount_micro, expires_at
+    `SELECT id, base_currency, quote_currency, strategy, amount_micro, expires_at, source
      FROM ${tradesTable}
      WHERE id = ? AND user_id = ? AND side = 'buy'
        AND expiry_status = 'open' AND expires_at IS NOT NULL
+       AND is_internal = 0
      LIMIT 1`,
   )
     .bind(input.tradeId, input.userId)
@@ -366,6 +375,7 @@ export async function closeTimedTradeEarly(input: {
       strategy: string | null;
       amount_micro: number;
       expires_at: number;
+      source?: string | null;
     }>();
   if (!row) {
     return { ok: false, status: 404, error: 'Position introuvable ou déjà clôturée.' };
@@ -381,6 +391,7 @@ export async function closeTimedTradeEarly(input: {
   const base = baseRaw as AnyCurrency;
   const quote = quoteRaw as AnyCurrency;
   const strategy: TradeStrategy = row.strategy === 'margin' ? 'margin' : 'spot';
+  const source = normalizeTradeSource(row.source);
 
   // Claim the position so automatic expiry cannot close it at the same time.
   const claim = await env.DB.prepare(
@@ -431,6 +442,8 @@ export async function closeTimedTradeEarly(input: {
       baseMicro: BigInt(sellMicro),
       snapshot: input.snapshot,
       now: input.now,
+      source,
+      internal: true,
     });
     if (!outcome.ok) {
       await revert();
@@ -462,6 +475,8 @@ export async function closeTimedTradeEarly(input: {
         minBaseMicro: 1,
         minTotalMga: 1,
         silent: true,
+        source,
+        internal: true,
       });
       if (conv.ok) {
         settlement = { currency: settleCurrency, amount: conv.trade.quoteAmount };
@@ -498,6 +513,7 @@ interface DueRow {
   strategy: string | null;
   amount_micro: number;
   expires_at: number;
+  source?: string | null;
 }
 
 /** Lease duration (seconds) so a crashed request never strands a position. */
@@ -542,10 +558,10 @@ export async function expireDuePositions(input: {
   }
 
   const due = await env.DB.prepare(
-    `SELECT id, base_currency, quote_currency, strategy, amount_micro, expires_at
+    `SELECT id, base_currency, quote_currency, strategy, amount_micro, expires_at, source
      FROM ${tradesTable}
      WHERE user_id = ? AND expiry_status IN ('open', 'closing')
-       AND expires_at IS NOT NULL AND expires_at <= ?
+       AND expires_at IS NOT NULL AND expires_at <= ? AND is_internal = 0
      ORDER BY expires_at ASC LIMIT ?`,
   )
     .bind(input.userId, now, EXPIRY_BATCH)
@@ -574,6 +590,7 @@ export async function expireDuePositions(input: {
     }
     const base = baseRaw as AnyCurrency;
     const quote = quoteRaw as AnyCurrency;
+    const source = normalizeTradeSource(row.source);
 
     // Atomic claim + lease: only one request closes this position at a time.
     const claim = await env.DB.prepare(
@@ -615,6 +632,8 @@ export async function expireDuePositions(input: {
       baseMicro: BigInt(sellMicro),
       snapshot,
       now,
+      source,
+      internal: true,
     });
 
     if (outcome.ok) {
@@ -634,6 +653,8 @@ export async function expireDuePositions(input: {
           minBaseMicro: 1,
           minTotalMga: 1,
           silent: true,
+          source,
+          internal: true,
         });
       }
       await env.DB.prepare(
