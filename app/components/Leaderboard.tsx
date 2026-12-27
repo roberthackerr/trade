@@ -137,7 +137,7 @@ export default function Leaderboard() {
             {t('leaderboardDesc')}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {updatedLabel && (
             <span className="hidden text-[11px] text-[color:var(--text-muted)] sm:inline">
               {t('leaderboardUpdated').replace('{time}', updatedLabel)}
@@ -153,6 +153,13 @@ export default function Leaderboard() {
               <path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>
+          <a href="/leaderboard" className="btn btn-primary btn-sm no-underline">
+            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+              <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            {t('arenaOpen')}
+          </a>
           <a href="/bot" className="btn btn-secondary btn-sm no-underline">
             {t('leaderboardOpenBot')}
           </a>
@@ -223,10 +230,11 @@ export default function Leaderboard() {
                     <p className="truncate text-[11px] text-[color:var(--text-muted)]">
                       {tradesLabel(t, entry.tradesCount)}
                       {entry.openPositions > 0
-                        ? ` · ${t('leaderboardOpenPositions').replace(
-                            '{count}',
-                            String(entry.openPositions),
-                          )}`
+                        ? ` · ${t(
+                            entry.openPositions === 1
+                              ? 'leaderboardOpenPositionSingle'
+                              : 'leaderboardOpenPositions',
+                          ).replace('{count}', String(entry.openPositions))}`
                         : ''}
                     </p>
                   </div>

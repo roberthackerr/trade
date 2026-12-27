@@ -139,13 +139,20 @@ export default function CompetitionCard() {
           )}
 
           <div className="mt-5 flex flex-wrap items-center gap-2">
-            <a href="/bot" className="btn btn-primary btn-sm no-underline">
+            <a href="/leaderboard" className="btn btn-primary btn-sm no-underline">
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              {t('arenaOpen')}
+            </a>
+            <a href="/bot" className="btn btn-secondary btn-sm no-underline">
               {t('competitionCtaBot')}
               <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2">
                 <path d="M5 12h13M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </a>
-            <a href="#learn-path" className="btn btn-secondary btn-sm no-underline">
+            <a href="#learn-path" className="btn btn-ghost btn-sm no-underline">
               {t('competitionCtaLearn')}
             </a>
           </div>

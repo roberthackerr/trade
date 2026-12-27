@@ -102,6 +102,15 @@ export async function GET(request: Request) {
   const rawLimit = Number(new URL(request.url).searchParams.get('limit'));
   const limit = Number.isSafeInteger(rawLimit) && rawLimit > 0 ? Math.min(50, rawLimit) : 20;
 
+  const rankedSummary = {
+    traders: ranked.length,
+    totalTrades: ranked.reduce((sum, entry) => sum + entry.tradesCount, 0),
+    totalPnlMga: Math.round(ranked.reduce((sum, entry) => sum + entry.realizedPnlMga, 0)),
+    profitableTraders: ranked.filter((entry) => entry.realizedPnlMga > 0).length,
+    openPositions: ranked.reduce((sum, entry) => sum + entry.openPositions, 0),
+    topGainMga: ranked[0]?.realizedPnlMga ?? 0,
+  };
+
   const present = (entry: (typeof ranked)[number], isMe: boolean): LeaderboardEntry => ({
     rank: entry.rank,
     displayName: entry.displayName,
@@ -128,6 +137,7 @@ export async function GET(request: Request) {
       me: mine ? present(mine, true) : null,
       total: ranked.length,
       limit,
+      summary: rankedSummary,
       updatedAt: Math.floor(Date.now() / 1000),
     },
     { headers: { 'Cache-Control': 'no-store' } },

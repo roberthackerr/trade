@@ -61,6 +61,7 @@ type MenuIconName =
   | 'markets'
   | 'convert'
   | 'learn'
+  | 'trophy'
   | 'sun'
   | 'moon'
   | 'globe'
@@ -145,6 +146,13 @@ function MenuIcon({ name, className = 'h-4 w-4' }: { name: MenuIconName; classNa
           <path d="M4 19a2.5 2.5 0 0 1 2.5-2.5H20" />
         </svg>
       );
+    case 'trophy':
+      return (
+        <svg {...common}>
+          <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z" />
+          <path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3" />
+        </svg>
+      );
     case 'sun':
       return (
         <svg {...common}>
@@ -173,6 +181,11 @@ function MenuIcon({ name, className = 'h-4 w-4' }: { name: MenuIconName; classNa
         </svg>
       );
   }
+}
+
+function matchesNavPath(match: string, path: string): boolean {
+  if (path === match) return true;
+  return match === '/leaderboard' && path === '/classement';
 }
 
 export default function HeaderBar() {
@@ -310,6 +323,7 @@ export default function HeaderBar() {
 
   const navItems = [
     { href: '/', label: t('navHome'), match: '/' },
+    { href: '/leaderboard', label: t('navLeaderboard'), match: '/leaderboard' },
     { href: '/markets', label: t('navMarkets'), match: '/markets' },
     { href: `/chart?pair=${selectedCurrency}`, label: t('navChart'), match: '/chart' },
     { href: `/convert?pair=${selectedCurrency}`, label: t('navConvert'), match: '/convert' },
@@ -325,6 +339,7 @@ export default function HeaderBar() {
       : []),
   ];
   const tradingMenuLinks: { href: string; label: string; desc: string; icon: MenuIconName; match: string }[] = [
+    { href: '/leaderboard', label: t('navLeaderboard'), desc: t('menuLeaderboardDesc'), icon: 'trophy', match: '/leaderboard' },
     { href: '/bot', label: t('navBot'), desc: t('menuBotDesc'), icon: 'bot', match: '/bot' },
     { href: `/chart?pair=${selectedCurrency}`, label: t('navChart'), desc: t('menuChartDesc'), icon: 'chart', match: '/chart' },
     { href: '/markets', label: t('navMarkets'), desc: t('menuMarketsDesc'), icon: 'markets', match: '/markets' },
@@ -349,7 +364,7 @@ export default function HeaderBar() {
         {/* Primary navigation (desktop) */}
         <nav className="hidden items-center gap-1 lg:flex" aria-label="Navigation principale">
           {navItems.map((item) => {
-            const active = path === item.match;
+            const active = matchesNavPath(item.match, path);
             return (
               <a
                 key={item.href}
@@ -575,7 +590,7 @@ export default function HeaderBar() {
                       {t('menuAccountSection')}
                     </p>
                     {accountMenuLinks.map((item) => {
-                      const active = path === item.match;
+                      const active = matchesNavPath(item.match, path);
                       return (
                         <a
                           key={item.href}
@@ -621,7 +636,7 @@ export default function HeaderBar() {
                       {t('menuTradingSection')}
                     </p>
                     {tradingMenuLinks.map((item) => {
-                      const active = path === item.match;
+                      const active = matchesNavPath(item.match, path);
                       return (
                         <a
                           key={item.href}

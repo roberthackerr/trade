@@ -71,6 +71,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
       icon: <Icon d="M3 10.5 12 3l9 7.5" extra={<path d="M5 9.5V21h14V9.5M9.5 21v-6h5v6" />} />,
     },
     {
+      href: '/leaderboard',
+      label: t('navLeaderboard'),
+      match: '/leaderboard',
+      icon: (
+        <Icon
+          d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z"
+          extra={<path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3" />}
+        />
+      ),
+    },
+    {
       href: '/markets',
       label: t('navMarkets'),
       match: '/markets',
@@ -117,6 +128,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   ];
 
   const footerLinks = [
+    { href: '/leaderboard', label: t('navLeaderboard') },
     { href: '/markets', label: t('navMarkets') },
     { href: `/chart?pair=${selectedCurrency}`, label: t('navChart') },
     { href: `/convert?pair=${selectedCurrency}`, label: t('navConvert') },
@@ -183,16 +195,18 @@ export default function AppShell({ children }: { children: ReactNode }) {
         className="tabbar fixed inset-x-0 bottom-0 z-40 border-t border-[color:var(--border-subtle)] bg-[color:var(--bg-surface)]/95 backdrop-blur-xl md:hidden"
         aria-label="Navigation mobile"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-5">
+        <div className="mx-auto grid max-w-lg grid-cols-6">
           {tabs.map((tab) => {
             const active =
-              path === tab.match || (tab.match !== '/' && path.startsWith(`${tab.match}/`));
+              path === tab.match ||
+              (tab.match === '/leaderboard' && path === '/classement') ||
+              (tab.match !== '/' && path.startsWith(`${tab.match}/`));
             return (
               <a
                 key={tab.match}
                 href={tab.href}
                 aria-current={active ? 'page' : undefined}
-                className={`flex flex-col items-center gap-1 px-1 pb-2 pt-2.5 text-[10px] font-semibold no-underline transition ${
+                className={`flex min-w-0 flex-col items-center gap-1 px-0.5 pb-2 pt-2.5 text-[10px] font-semibold no-underline transition ${
                   active ? 'text-[color:var(--accent)]' : 'text-[color:var(--text-muted)]'
                 }`}
               >
@@ -203,7 +217,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 >
                   {tab.icon}
                 </span>
-                {tab.label}
+                <span className="mobile-tab-label max-w-full truncate">{tab.label}</span>
               </a>
             );
           })}
