@@ -762,9 +762,11 @@ export default function HeaderBar() {
               >
                 {t('signIn')}
               </a>
-              <a href="/register" className="btn btn-primary btn-sm hidden no-underline sm:inline-flex">
-                {t('signUp')}
-              </a>
+              <span className="hidden sm:inline-flex">
+                <a href="/register" className="btn btn-primary btn-sm no-underline">
+                  {t('signUp')}
+                </a>
+              </span>
             </div>
           )}
         </div>
