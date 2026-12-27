@@ -98,6 +98,7 @@ export async function POST(request: Request) {
     env.DB.prepare('DELETE FROM kyc_submissions WHERE user_id = ?').bind(userId),
     env.DB.prepare('DELETE FROM password_resets WHERE user_id = ?').bind(userId),
     env.DB.prepare('DELETE FROM wallet_sessions WHERE user_id = ?').bind(userId),
+    env.DB.prepare('DELETE FROM user_avatars WHERE user_id = ?').bind(userId),
     env.DB.prepare('DELETE FROM wallet_accounts WHERE user_id = ?').bind(userId),
     env.DB.prepare('DELETE FROM wallet_users WHERE id = ?').bind(userId),
   ]);

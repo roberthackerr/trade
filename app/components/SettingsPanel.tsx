@@ -1,14 +1,22 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useLanguage, type Language } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { API_BASE_PATH, formatNumber, type AssetCode } from '../lib/fx';
 import { WALLET_CURRENCIES, type AnyCurrency } from '../lib/pairs';
 import { useMarket } from '../contexts/MarketContext';
-import { prepareKycPhoto } from '../lib/image-compress';
+import { prepareAvatarPhoto, prepareKycPhoto } from '../lib/image-compress';
+import { AVATAR_MAX_BYTES, normalizeUsername } from '../lib/profile-shared';
 
-type SettingsUser = { id: string; email: string; name: string; isAdmin: boolean };
+type SettingsUser = {
+  id: string;
+  email: string;
+  name: string;
+  username: string | null;
+  avatarUrl: string | null;
+  isAdmin: boolean;
+};
 
 interface DemoHolding {
   currency: string;
@@ -335,7 +343,13 @@ export default function SettingsPanel() {
   const [demoMode, setDemoMode] = useState(false);
   const [demo, setDemo] = useState<DemoSettings | null>(null);
   const [nameInput, setNameInput] = useState('');
+  const [usernameInput, setUsernameInput] = useState('');
   const [savingName, setSavingName] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarError, setAvatarError] = useState('');
+  const [avatarNotice, setAvatarNotice] = useState('');
+  const [profileResult, setProfileResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -380,7 +394,10 @@ export default function SettingsPanel() {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await readJson<SettingsPayload>(response);
       setUser(data.user);
-      if (data.user) setNameInput(data.user.name);
+      if (data.user) {
+        setNameInput(data.user.name);
+        setUsernameInput(data.user.username ?? '');
+      }
       setDemoMode(data.user ? data.preferences.demoMode === true : false);
       setDemo(data.user ? data.demo : null);
       if (!data.user) return;
@@ -488,27 +505,94 @@ export default function SettingsPanel() {
   async function saveName(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = nameInput.trim();
+    setProfileResult(null);
+    const normalizedUsername = normalizeUsername(usernameInput);
     if (trimmed.length < 2) {
-      setError(t('profileName') + ' : 2+');
+      setProfileResult({ ok: false, message: t('profileNameInvalid') });
+      return;
+    }
+    if (!normalizedUsername) {
+      setProfileResult({ ok: false, message: t('profileUsernameInvalid') });
       return;
     }
     setSavingName(true);
-    setError('');
-    setNotice('');
     try {
       const response = await fetch(`${API_BASE_PATH}/api/settings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: trimmed }),
+        body: JSON.stringify({ name: trimmed, username: normalizedUsername }),
       });
       const data = await readJson<SettingsPayload>(response);
       setUser(data.user);
-      if (data.user) setNameInput(data.user.name);
-      setNotice(t('profileSaved'));
+      if (data.user) {
+        setNameInput(data.user.name);
+        setUsernameInput(data.user.username ?? '');
+      }
+      setProfileResult({ ok: true, message: t('profileSaved') });
+      window.dispatchEvent(new Event('arx-profile-changed'));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Enregistrement impossible.');
+      setProfileResult({
+        ok: false,
+        message: cause instanceof Error ? cause.message : 'Enregistrement impossible.',
+      });
     } finally {
       setSavingName(false);
+    }
+  }
+
+  async function uploadAvatar(file: File | null) {
+    if (!file) return;
+    setAvatarError('');
+    setAvatarNotice('');
+    if (!file.type.startsWith('image/')) {
+      setAvatarError(t('profileAvatarInvalid'));
+      return;
+    }
+    setAvatarBusy(true);
+    try {
+      const prepared = await prepareAvatarPhoto(file);
+      if (prepared.size > AVATAR_MAX_BYTES) {
+        setAvatarError(t('profileAvatarTooBig'));
+        return;
+      }
+      const body = new FormData();
+      body.append('file', prepared, prepared.name || 'avatar.jpg');
+      const response = await fetch(`${API_BASE_PATH}/api/account/avatar`, {
+        method: 'POST',
+        body,
+      });
+      const data = await readJson<{ avatarUrl: string | null }>(response);
+      setUser((current) =>
+        current ? { ...current, avatarUrl: data.avatarUrl } : current,
+      );
+      setAvatarNotice(t('profileAvatarSaved'));
+      window.dispatchEvent(new Event('arx-profile-changed'));
+    } catch (cause) {
+      setAvatarError(cause instanceof Error ? cause.message : t('profileAvatarError'));
+    } finally {
+      setAvatarBusy(false);
+      if (avatarInputRef.current) avatarInputRef.current.value = '';
+    }
+  }
+
+  async function removeAvatar() {
+    setAvatarError('');
+    setAvatarNotice('');
+    setAvatarBusy(true);
+    try {
+      const response = await fetch(`${API_BASE_PATH}/api/account/avatar`, {
+        method: 'DELETE',
+      });
+      const data = await readJson<{ avatarUrl: string | null }>(response);
+      setUser((current) =>
+        current ? { ...current, avatarUrl: data.avatarUrl } : current,
+      );
+      setAvatarNotice(t('profileAvatarRemoved'));
+      window.dispatchEvent(new Event('arx-profile-changed'));
+    } catch (cause) {
+      setAvatarError(cause instanceof Error ? cause.message : t('profileAvatarError'));
+    } finally {
+      setAvatarBusy(false);
     }
   }
 
@@ -804,8 +888,14 @@ export default function SettingsPanel() {
             style={{ background: 'rgba(56, 189, 248, 0.12)' }}
           />
           <div className="relative flex items-center gap-3">
-            <span className="relative grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[linear-gradient(145deg,#34d399_0%,#059669_58%,#0284c7_125%)] text-[18px] font-black text-white shadow-lg">
-              {user.name.trim().charAt(0).toUpperCase() || 'A'}
+            <span className="relative h-12 w-12 shrink-0">
+              <span className="grid h-full w-full place-items-center overflow-hidden rounded-2xl bg-[linear-gradient(145deg,#34d399_0%,#059669_58%,#0284c7_125%)] text-[18px] font-black text-white shadow-lg">
+                {user.avatarUrl ? (
+                  <img src={user.avatarUrl} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  user.name.trim().charAt(0).toUpperCase() || 'A'
+                )}
+              </span>
               <span
                 aria-hidden
                 className={`absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-[color:var(--bg-surface)] ${
@@ -817,6 +907,11 @@ export default function SettingsPanel() {
               <h2 className="truncate text-[14px] font-bold text-[color:var(--text-primary)]">
                 {user.name}
               </h2>
+              {user.username && (
+                <p className="truncate font-mono text-[11px] font-semibold text-[color:var(--accent)]">
+                  @{user.username}
+                </p>
+              )}
               <p className="truncate text-[11px] text-[color:var(--text-muted)]">{user.email}</p>
               <div className="mt-1.5 flex flex-wrap items-center gap-1">
                 <span
@@ -971,6 +1066,99 @@ export default function SettingsPanel() {
                 />
               </div>
               <div className="space-y-4 p-4 sm:p-5">
+                <div className="panel-inset rounded-2xl p-3.5 sm:p-4">
+                  <div className="flex items-center gap-3.5 sm:gap-5">
+                    <div className="relative shrink-0">
+                      <span
+                        aria-hidden
+                        className="pointer-events-none absolute -inset-2 rounded-full blur-xl"
+                        style={{ background: 'color-mix(in srgb, var(--accent) 20%, transparent)' }}
+                      />
+                      <span className="relative grid h-[68px] w-[68px] place-items-center overflow-hidden rounded-full border-2 border-[color:var(--bg-surface)] bg-[linear-gradient(145deg,#34d399_0%,#059669_58%,#0284c7_125%)] text-2xl font-black text-white shadow-xl sm:h-24 sm:w-24">
+                        {user.avatarUrl ? (
+                          <img
+                            src={user.avatarUrl}
+                            alt={t('profileAvatarAlt')}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          user.name.trim().charAt(0).toUpperCase() || 'A'
+                        )}
+                      </span>
+                      <span
+                        aria-hidden
+                        className="absolute bottom-1 right-1 h-4 w-4 rounded-full border-2 border-[color:var(--bg-canvas)] bg-[color:var(--positive)]"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[14px] font-bold text-[color:var(--text-primary)]">
+                        {t('profileAvatarTitle')}
+                      </p>
+                      <p className="mt-0.5 text-[12px] leading-relaxed text-[color:var(--text-secondary)]">
+                        {t('profileAvatarHint')}
+                      </p>
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <input
+                          ref={avatarInputRef}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="hidden"
+                          onChange={(event) => void uploadAvatar(event.target.files?.[0] ?? null)}
+                        />
+                        <button
+                          type="button"
+                          disabled={avatarBusy}
+                          onClick={() => avatarInputRef.current?.click()}
+                          className="btn btn-secondary btn-sm disabled:opacity-50"
+                        >
+                          <SettingsIcon name="profile" className="h-4 w-4" />
+                          {avatarBusy
+                            ? t('profileAvatarUploading')
+                            : user.avatarUrl
+                              ? t('profileAvatarChange')
+                              : t('profileAvatarUpload')}
+                        </button>
+                        {user.avatarUrl && (
+                          <button
+                            type="button"
+                            disabled={avatarBusy}
+                            onClick={() => void removeAvatar()}
+                            className="btn btn-ghost btn-sm text-[color:var(--negative)] disabled:opacity-50"
+                          >
+                            {t('profileAvatarRemove')}
+                          </button>
+                        )}
+                      </div>
+                      {avatarError && (
+                        <p
+                          role="alert"
+                          className="mt-2 rounded-lg border px-2.5 py-1.5 text-[11.5px]"
+                          style={{
+                            borderColor: 'color-mix(in srgb, var(--negative) 30%, transparent)',
+                            background: 'color-mix(in srgb, var(--negative) 8%, transparent)',
+                            color: 'var(--text-primary)',
+                          }}
+                        >
+                          {avatarError}
+                        </p>
+                      )}
+                      {avatarNotice && (
+                        <p
+                          role="status"
+                          className="mt-2 rounded-lg border px-2.5 py-1.5 text-[11.5px]"
+                          style={{
+                            borderColor: 'color-mix(in srgb, var(--accent) 30%, transparent)',
+                            background: 'color-mix(in srgb, var(--accent) 8%, transparent)',
+                            color: 'var(--text-primary)',
+                          }}
+                        >
+                          {avatarNotice}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="panel-inset rounded-2xl p-3.5">
                     <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-[color:var(--text-muted)]">
@@ -1007,29 +1195,85 @@ export default function SettingsPanel() {
                 </div>
 
                 <form onSubmit={saveName} className="panel-inset rounded-2xl p-3.5 sm:p-4">
-                  <label className="block">
-                    <span className="field-label">{t('profileName')}</span>
-                    <input
-                      type="text"
-                      minLength={2}
-                      maxLength={60}
-                      autoComplete="name"
-                      value={nameInput}
-                      onChange={(e) => setNameInput(e.target.value)}
-                      className="field !min-h-[44px] text-[14px]"
-                    />
-                    <span className="mt-1 block text-[11px] text-[color:var(--text-muted)]">
-                      {t('settingsProfileHint')}
-                    </span>
-                  </label>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="field-label">{t('profileName')}</span>
+                      <input
+                        type="text"
+                        minLength={2}
+                        maxLength={60}
+                        autoComplete="name"
+                        value={nameInput}
+                        onChange={(e) => setNameInput(e.target.value)}
+                        className="field !min-h-[44px] text-[14px]"
+                      />
+                      <span className="mt-1 block text-[11px] text-[color:var(--text-muted)]">
+                        {t('settingsProfileHint')}
+                      </span>
+                    </label>
+                    <label className="block">
+                      <span className="field-label">{t('profileUsername')}</span>
+                      <span className="relative block">
+                        <span
+                          aria-hidden
+                          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[14px] font-semibold text-[color:var(--text-muted)]"
+                        >
+                          @
+                        </span>
+                        <input
+                          type="text"
+                          required
+                          minLength={3}
+                          maxLength={20}
+                          autoComplete="username"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          value={usernameInput}
+                          onChange={(e) =>
+                            setUsernameInput(
+                              e.target.value
+                                .replace(/[^a-zA-Z0-9_]/g, '')
+                                .toLowerCase(),
+                            )
+                          }
+                          className="field !min-h-[44px] text-[14px]"
+                          style={{ paddingLeft: 36 }}
+                          placeholder="votre_pseudo"
+                        />
+                      </span>
+                      <span className="mt-1 block text-[11px] text-[color:var(--text-muted)]">
+                        {t('profileUsernameHint')}
+                      </span>
+                    </label>
+                  </div>
+                  {profileResult && (
+                    <p
+                      role={profileResult.ok ? 'status' : 'alert'}
+                      className="mt-3 rounded-xl border px-3 py-2 text-[12px] leading-relaxed"
+                      style={{
+                        borderColor: profileResult.ok
+                          ? 'color-mix(in srgb, var(--accent) 30%, transparent)'
+                          : 'color-mix(in srgb, var(--negative) 30%, transparent)',
+                        background: profileResult.ok
+                          ? 'color-mix(in srgb, var(--accent) 8%, transparent)'
+                          : 'color-mix(in srgb, var(--negative) 8%, transparent)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      {profileResult.message}
+                    </p>
+                  )}
                   <div className="mt-3 flex items-center justify-end">
                     <button
                       type="submit"
                       disabled={
                         savingName ||
                         busy ||
-                        nameInput.trim() === user.name ||
-                        nameInput.trim().length < 2
+                        nameInput.trim().length < 2 ||
+                        !normalizeUsername(usernameInput) ||
+                        (nameInput.trim() === user.name &&
+                          normalizeUsername(usernameInput) === user.username)
                       }
                       className="btn btn-primary btn-sm disabled:opacity-40"
                     >

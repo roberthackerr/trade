@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 
 const MICRO = BigInt(1_000_000);
 
-type SpotTradeRow = {
+export type SpotTradeRow = {
   id: string;
   currency: string;
   side: 'buy' | 'sell';
@@ -14,7 +14,7 @@ type SpotTradeRow = {
   is_internal: number;
 };
 
-type LeverageRow = {
+export type LeverageRow = {
   id: string;
   base_currency: string;
   quote_currency: string;
@@ -97,36 +97,16 @@ function ceilDiv(value: bigint, divisor: bigint): bigint {
  * is_internal = 1 so the P&L replay stays coherent, while the public trade
  * count only includes main bot executions (is_internal = 0).
  */
-export async function getUserTradeStats(
-  userId: string,
+/**
+ * Pure P&L replay shared by the per-user stats endpoint and the public
+ * leaderboard. Rows must already be filtered to source = 'bot' and sorted
+ * chronologically.
+ */
+export function computeUserTradeStats(
+  spotRows: SpotTradeRow[],
+  leverageRows: LeverageRow[],
   demo: boolean,
-): Promise<UserTradeStats> {
-  const tradesTable = demo ? 'demo_trades' : 'wallet_trades';
-  const [spotRes, leverageRes] = await Promise.all([
-    env.DB.prepare(
-      `SELECT id, currency, side, amount_micro, quote_amount_micro, total_mga,
-              base_currency, quote_currency, is_internal
-       FROM ${tradesTable}
-       WHERE user_id = ? AND source = 'bot'
-       ORDER BY created_at ASC, rowid ASC`,
-    )
-      .bind(userId)
-      .all<SpotTradeRow>(),
-    env.DB.prepare(
-      `SELECT id, base_currency, quote_currency, side, amount_micro,
-              notional_micro, margin_micro, entry_total_mga, status,
-              close_rate_micro
-       FROM wallet_leverage_positions
-       WHERE user_id = ? AND demo = ? AND source = 'bot'
-       ORDER BY opened_at ASC, rowid ASC`,
-    )
-      .bind(userId, demo ? 1 : 0)
-      .all<LeverageRow>(),
-  ]);
-
-  const spotRows = spotRes.results ?? [];
-  const leverageRows = leverageRes.results ?? [];
-
+): UserTradeStats {
   const basis = new Map<string, Basis>();
   let realizedPnlMga = 0;
 
@@ -212,4 +192,33 @@ export async function getUserTradeStats(
     demo,
     botOnly: true,
   };
+}
+
+export async function getUserTradeStats(
+  userId: string,
+  demo: boolean,
+): Promise<UserTradeStats> {
+  const tradesTable = demo ? 'demo_trades' : 'wallet_trades';
+  const [spotRes, leverageRes] = await Promise.all([
+    env.DB.prepare(
+      `SELECT id, currency, side, amount_micro, quote_amount_micro, total_mga,
+              base_currency, quote_currency, is_internal
+       FROM ${tradesTable}
+       WHERE user_id = ? AND source = 'bot'
+       ORDER BY created_at ASC, rowid ASC`,
+    )
+      .bind(userId)
+      .all<SpotTradeRow>(),
+    env.DB.prepare(
+      `SELECT id, base_currency, quote_currency, side, amount_micro,
+              notional_micro, margin_micro, entry_total_mga, status,
+              close_rate_micro
+       FROM wallet_leverage_positions
+       WHERE user_id = ? AND demo = ? AND source = 'bot'
+       ORDER BY opened_at ASC, rowid ASC`,
+    )
+      .bind(userId, demo ? 1 : 0)
+      .all<LeverageRow>(),
+  ]);
+  return computeUserTradeStats(spotRes.results ?? [], leverageRes.results ?? [], demo);
 }

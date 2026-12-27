@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { hasSameOrigin, requireAdmin } from '@/app/lib/wallet-auth';
 import {
   AI_PROVIDERS,
+  COMPETITION_STATUSES,
   getSiteSettings,
   normalizePairKey,
   validateDisabledPairs,
@@ -12,6 +13,7 @@ import {
   validatePositionDurations,
   type AiProvider,
   type AnnouncementLevel,
+  type CompetitionStatus,
 } from '@/app/lib/site-settings';
 
 export async function GET(request: Request) {
@@ -48,6 +50,13 @@ export async function PATCH(request: Request) {
     aiPriceMga?: unknown;
     aiDurationDays?: unknown;
     aiProvider?: unknown;
+    competitionEnabled?: unknown;
+    competitionStatus?: unknown;
+    competitionTitle?: unknown;
+    competitionDescription?: unknown;
+    competitionPrize?: unknown;
+    competitionStartDate?: unknown;
+    competitionEndDate?: unknown;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -68,7 +77,66 @@ export async function PATCH(request: Request) {
     addBool(body.depositsEnabled, 'deposits_enabled', 'Dépôts'),
     addBool(body.withdrawalsEnabled, 'withdrawals_enabled', 'Retraits'),
     addBool(body.aiEnabled, 'ai_enabled', 'IA'),
+    addBool(body.competitionEnabled, 'competition_enabled', 'Compétition'),
   ].filter((error): error is string => error !== null);
+
+  if (body.competitionStatus !== undefined) {
+    if (
+      typeof body.competitionStatus !== 'string' ||
+      !(COMPETITION_STATUSES as readonly string[]).includes(body.competitionStatus)
+    ) {
+      errors.push(`Statut de la compétition invalide (attendu : ${COMPETITION_STATUSES.join(', ')}).`);
+    } else {
+      updates.push(['competition_status', body.competitionStatus as CompetitionStatus]);
+    }
+  }
+  const addCompetitionText = (
+    value: unknown,
+    key: string,
+    label: string,
+    maxLength: number,
+  ) => {
+    if (value === undefined) return;
+    if (typeof value !== 'string') {
+      errors.push(`${label} invalide.`);
+      return;
+    }
+    const trimmed = value.trim();
+    if (trimmed.length > maxLength) {
+      errors.push(`${label} : ${maxLength} caractères maximum.`);
+      return;
+    }
+    updates.push([key, trimmed]);
+  };
+  addCompetitionText(body.competitionTitle, 'competition_title', 'Titre de la compétition', 120);
+  addCompetitionText(
+    body.competitionDescription,
+    'competition_description',
+    'Description de la compétition',
+    600,
+  );
+  addCompetitionText(body.competitionPrize, 'competition_prize', 'Récompense de la compétition', 80);
+
+  const addCompetitionDate = (value: unknown, key: string, label: string) => {
+    if (value === undefined) return;
+    if (typeof value !== 'string') {
+      errors.push(`${label} invalide.`);
+      return;
+    }
+    const trimmed = value.trim();
+    if (trimmed !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      errors.push(`${label} invalide (format AAAA-MM-JJ).`);
+      return;
+    }
+    updates.push([key, trimmed]);
+  };
+  addCompetitionDate(body.competitionStartDate, 'competition_start_date', 'Date de début');
+  addCompetitionDate(body.competitionEndDate, 'competition_end_date', 'Date de fin');
+  const startUpdate = updates.find(([key]) => key === 'competition_start_date');
+  const endUpdate = updates.find(([key]) => key === 'competition_end_date');
+  if (startUpdate?.[1] && endUpdate?.[1] && endUpdate[1] < startUpdate[1]) {
+    errors.push('La date de fin de la compétition doit être après la date de début.');
+  }
 
   if (body.aiPriceMga !== undefined) {
     if (

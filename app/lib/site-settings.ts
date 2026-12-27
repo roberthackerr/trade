@@ -17,11 +17,13 @@ import {
   MIN_TRADE_MGA_CEILING,
   MIN_TRADE_MGA_FLOOR,
   AI_PROVIDERS,
+  COMPETITION_STATUSES,
   DEFAULT_AI_DURATION_DAYS,
   DEFAULT_AI_PRICE_MGA,
   DEFAULT_AI_PROVIDER,
   type AiProvider,
   type AnnouncementLevel,
+  type CompetitionStatus,
   type SiteSettings,
 } from './site-shared';
 
@@ -94,6 +96,17 @@ export async function getSiteSettings(): Promise<SiteSettings> {
     aiProvider: (AI_PROVIDERS as readonly string[]).includes(read('ai_provider'))
       ? (read('ai_provider') as AiProvider)
       : DEFAULT_AI_PROVIDER,
+    competitionEnabled: parseBool(read('competition_enabled'), true),
+    competitionStatus: (COMPETITION_STATUSES as readonly string[]).includes(
+      read('competition_status'),
+    )
+      ? (read('competition_status') as CompetitionStatus)
+      : 'soon',
+    competitionTitle: read('competition_title'),
+    competitionDescription: read('competition_description'),
+    competitionPrize: read('competition_prize'),
+    competitionStartDate: read('competition_start_date'),
+    competitionEndDate: read('competition_end_date'),
   };
 }
 

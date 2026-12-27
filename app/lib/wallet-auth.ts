@@ -24,6 +24,8 @@ export type WalletUser = {
   id: string;
   email: string;
   name: string;
+  username: string | null;
+  avatar_updated_at: number | null;
   is_admin: number;
   demo_mode: number;
   pair_base: string;
@@ -179,7 +181,7 @@ export async function getWalletUser(request: Request): Promise<WalletUser | null
   if (!token) return null;
   const now = Math.floor(Date.now() / 1000);
   const row = await env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.is_admin, u.demo_mode, u.pair_base, u.pair_quote, u.wallet_currency
+    `SELECT u.id, u.email, u.name, u.username, u.avatar_updated_at, u.is_admin, u.demo_mode, u.pair_base, u.pair_quote, u.wallet_currency
      FROM wallet_sessions s JOIN wallet_users u ON u.id = s.user_id
      WHERE s.token_hash = ? AND s.expires_at > ? LIMIT 1`,
   ).bind(await hashToken(token), now).first<WalletUser>();
@@ -187,6 +189,8 @@ export async function getWalletUser(request: Request): Promise<WalletUser | null
   // Whitelisted owner emails are admins even if the flag was missed.
   return {
     ...row,
+    username: row.username ?? null,
+    avatar_updated_at: row.avatar_updated_at ?? null,
     is_admin: isAdminUser(row) ? 1 : 0,
     pair_base: row.pair_base ?? 'BTC',
     pair_quote: row.pair_quote ?? 'USD',

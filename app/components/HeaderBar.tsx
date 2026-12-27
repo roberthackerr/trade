@@ -11,6 +11,7 @@ import {
   type AssetCode,
 } from '../lib/fx';
 import { currencyMeta } from '../lib/pairs';
+import { avatarUrlFor } from '../lib/profile-shared';
 import { normalizePath } from './AppShell';
 import NotificationBell from './NotificationBell';
 import BrandLogo, { BrandWordmark } from './BrandLogo';
@@ -19,6 +20,8 @@ type SessionUser = {
   id: string;
   email: string;
   name: string;
+  username?: string | null;
+  avatar_updated_at?: number | null;
   is_admin?: number;
   demo_mode?: number;
 } | null;
@@ -230,13 +233,16 @@ export default function HeaderBar() {
         setUser((prev) => (prev ? { ...prev, demo_mode: detail.demoMode ? 1 : 0 } : prev));
       }
     };
+    const onProfileChange = () => void loadUser();
     window.addEventListener('focus', onFocus);
     window.addEventListener('arx-demo-mode-changed', onDemoChange);
+    window.addEventListener('arx-profile-changed', onProfileChange);
     return () => {
       active = false;
       if (retryTimer) window.clearTimeout(retryTimer);
       window.removeEventListener('focus', onFocus);
       window.removeEventListener('arx-demo-mode-changed', onDemoChange);
+      window.removeEventListener('arx-profile-changed', onProfileChange);
     };
   }, []);
 
@@ -300,6 +306,7 @@ export default function HeaderBar() {
     user?.name.trim().charAt(0).toUpperCase() ||
     user?.email.trim().charAt(0).toUpperCase() ||
     'A';
+  const avatarUrl = user ? avatarUrlFor(user.id, user.avatar_updated_at) : null;
 
   const navItems = [
     { href: '/', label: t('navHome'), match: '/' },
@@ -474,7 +481,7 @@ export default function HeaderBar() {
                   setLangMenuOpen(false);
                 }}
                 aria-label={t('userMenu')}
-                title={user.name}
+                title={user.username ? `@${user.username}` : user.name}
                 aria-haspopup="menu"
                 aria-expanded={userMenuOpen}
                 className={`relative grid h-8 w-8 place-items-center rounded-full border transition sm:h-9 sm:w-9 ${
@@ -483,8 +490,12 @@ export default function HeaderBar() {
                     : 'border-[color:var(--border-strong)] hover:border-[color:var(--accent)]'
                 }`}
               >
-                <span className="grid h-full w-full place-items-center rounded-full bg-[linear-gradient(145deg,#34d399_0%,#059669_58%,#0284c7_125%)] text-[12px] font-black text-white sm:text-[13px]">
-                  {avatarInitial}
+                <span className="grid h-full w-full place-items-center overflow-hidden rounded-full bg-[linear-gradient(145deg,#34d399_0%,#059669_58%,#0284c7_125%)] text-[12px] font-black text-white sm:text-[13px]">
+                  {avatarUrl ? (
+                    <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    avatarInitial
+                  )}
                 </span>
                 {user.demo_mode === 1 && (
                   <span
@@ -511,8 +522,14 @@ export default function HeaderBar() {
                       style={{ background: 'rgba(56, 189, 248, 0.16)' }}
                     />
                     <div className="relative flex items-center gap-3">
-                      <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[linear-gradient(145deg,#34d399_0%,#059669_58%,#0284c7_125%)] text-[14px] font-black text-white shadow-lg">
-                        {avatarInitial}
+                      <span className="relative h-11 w-11 shrink-0">
+                        <span className="grid h-full w-full place-items-center overflow-hidden rounded-full bg-[linear-gradient(145deg,#34d399_0%,#059669_58%,#0284c7_125%)] text-[14px] font-black text-white shadow-lg">
+                          {avatarUrl ? (
+                            <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
+                          ) : (
+                            avatarInitial
+                          )}
+                        </span>
                         <span
                           aria-hidden
                           className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-[color:var(--bg-surface)] ${
@@ -524,6 +541,11 @@ export default function HeaderBar() {
                         <p className="truncate text-[13.5px] font-bold text-[color:var(--text-primary)]">
                           {user.name}
                         </p>
+                        {user.username && (
+                          <p className="truncate font-mono text-[11px] font-semibold text-[color:var(--accent)]">
+                            @{user.username}
+                          </p>
+                        )}
                         <p className="truncate text-[11px] text-[color:var(--text-muted)]">
                           {user.email}
                         </p>

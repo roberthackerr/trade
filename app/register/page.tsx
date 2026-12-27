@@ -1,12 +1,13 @@
 'use client';
 
-export const dynamic = 'force-dynamic';
-
 import { FormEvent, useEffect, useState } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { API_BASE_PATH } from '../lib/fx';
 import { WALLET_CURRENCIES, isWalletCurrency, type AnyCurrency } from '../lib/pairs';
+import { USERNAME_PATTERN } from '../lib/profile-shared';
 import BrandLogo from '../components/BrandLogo';
+
+export const dynamic = 'force-dynamic';
 
 type CountryOption = {
   code: string;
@@ -52,6 +53,7 @@ export default function RegisterPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
   const [countryCode, setCountryCode] = useState('MG');
   const [walletCurrency, setWalletCurrency] = useState<AnyCurrency>('MGA');
   const [showPassword, setShowPassword] = useState(false);
@@ -102,6 +104,11 @@ export default function RegisterPage() {
       setError(t('authNameInvalid'));
       return;
     }
+    const cleanUsername = username.trim().toLowerCase();
+    if (cleanUsername && !USERNAME_PATTERN.test(cleanUsername)) {
+      setError(t('authUsernameInvalid'));
+      return;
+    }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanEmail.length > 254) {
       setError(t('authEmailInvalid'));
       return;
@@ -120,7 +127,14 @@ export default function RegisterPage() {
       const response = await fetch(`${API_BASE_PATH}/api/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: cleanName, email: cleanEmail, password, country: countryCode, walletCurrency }),
+        body: JSON.stringify({
+          name: cleanName,
+          username: cleanUsername || undefined,
+          email: cleanEmail,
+          password,
+          country: countryCode,
+          walletCurrency,
+        }),
       });
       await readResponse(response);
       try {
@@ -164,6 +178,29 @@ export default function RegisterPage() {
                 onChange={(e) => setName(e.target.value)}
                 className="field"
               />
+            </div>
+
+            <div>
+              <label className="field-label" htmlFor="register-username">{t('profileUsername')}</label>
+              <span className="relative block">
+                <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[14px] text-[color:var(--text-muted)]">@</span>
+                <input
+                  id="register-username"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  minLength={3}
+                  maxLength={20}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase())}
+                  className="field"
+                  style={{ paddingLeft: 36 }}
+                  placeholder="votre_pseudo"
+                />
+              </span>
+              <span className="mt-1 block text-[11px] text-[color:var(--text-muted)]">
+                {t('profileUsernameHint')}
+              </span>
             </div>
 
             <div>

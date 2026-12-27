@@ -10,6 +10,9 @@ export type TradeStrategy = 'spot' | 'margin';
 export type TradeSource = 'manual' | 'bot';
 export const TRADE_STRATEGIES = ['margin', 'spot'] as const;
 
+export const COMPETITION_STATUSES = ['soon', 'open', 'live', 'ended'] as const;
+export type CompetitionStatus = (typeof COMPETITION_STATUSES)[number];
+
 /** Normalize an attribution marker; anything other than an explicit bot order is manual. */
 export function normalizeTradeSource(raw: unknown): TradeSource {
   return typeof raw === 'string' && raw.trim().toLowerCase() === 'bot' ? 'bot' : 'manual';
@@ -51,6 +54,15 @@ export interface SiteSettings {
   aiDurationDays: number;
   /** Preferred AI provider; the others take over when saturated. */
   aiProvider: AiProvider;
+  /** Public competition showcase on /learn (configurable by the admin). */
+  competitionEnabled: boolean;
+  competitionStatus: CompetitionStatus;
+  competitionTitle: string;
+  competitionDescription: string;
+  competitionPrize: string;
+  /** Optional ISO dates (YYYY-MM-DD); empty when not announced yet. */
+  competitionStartDate: string;
+  competitionEndDate: string;
 }
 
 export const AI_PROVIDERS = ['openrouter', 'groq', 'gemini', 'meta'] as const;
@@ -99,6 +111,13 @@ export const SITE_SETTING_KEYS = [
   'ai_price_mga',
   'ai_duration_days',
   'ai_provider',
+  'competition_enabled',
+  'competition_status',
+  'competition_title',
+  'competition_description',
+  'competition_prize',
+  'competition_start_date',
+  'competition_end_date',
 ] as const;
 
 export const SITE_SETTING_DEFAULTS: Record<(typeof SITE_SETTING_KEYS)[number], string> = {
@@ -119,6 +138,14 @@ export const SITE_SETTING_DEFAULTS: Record<(typeof SITE_SETTING_KEYS)[number], s
   ai_price_mga: String(DEFAULT_AI_PRICE_MGA),
   ai_duration_days: String(DEFAULT_AI_DURATION_DAYS),
   ai_provider: DEFAULT_AI_PROVIDER,
+  competition_enabled: '1',
+  competition_status: 'soon',
+  competition_title: 'Grande compétition de trading',
+  competition_description:
+    'Affrontez les meilleurs traders du bot NRBTrade et tentez de remporter la cagnotte.',
+  competition_prize: '',
+  competition_start_date: '',
+  competition_end_date: '',
 };
 
 export function pairKey(base: string, quote: string): string {

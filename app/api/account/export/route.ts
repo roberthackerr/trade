@@ -51,6 +51,7 @@ export async function GET(request: Request) {
       id: user.id,
       email: user.email,
       name: user.name,
+      username: user.username,
       isAdmin: user.is_admin === 1,
       demoMode: user.demo_mode === 1,
       walletCurrency: user.wallet_currency,

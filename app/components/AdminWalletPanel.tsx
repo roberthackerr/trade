@@ -32,8 +32,10 @@ import {
   validateMaxLeverage,
   validatePositionDurations,
   type AnnouncementLevel,
+  type CompetitionStatus,
   type SiteSettings,
 } from '../lib/site-shared';
+import { avatarUrlFor } from '../lib/profile-shared';
 
 type AdminRequest = {
   id: string;
@@ -85,6 +87,8 @@ type AdminUser = {
   id: string;
   email: string;
   name: string;
+  username: string | null;
+  avatar_updated_at: number | null;
   is_admin: number;
   demo_mode: number;
   created_at: number;
@@ -555,6 +559,13 @@ export default function AdminWalletPanel() {
       aiPriceMga: parsedAiPrice,
       aiDurationDays: parsedAiDays,
       aiProvider: site.aiProvider,
+      competitionEnabled: site.competitionEnabled,
+      competitionStatus: site.competitionStatus,
+      competitionTitle: site.competitionTitle,
+      competitionDescription: site.competitionDescription,
+      competitionPrize: site.competitionPrize,
+      competitionStartDate: site.competitionStartDate,
+      competitionEndDate: site.competitionEndDate,
     });
   }
 
@@ -796,7 +807,9 @@ export default function AdminWalletPanel() {
     if (!query) return users;
     return users.filter(
       (user) =>
-        user.email.toLowerCase().includes(query) || user.name.toLowerCase().includes(query),
+        user.email.toLowerCase().includes(query) ||
+        user.name.toLowerCase().includes(query) ||
+        (user.username ?? '').toLowerCase().includes(query),
     );
   }, [users, userSearch]);
 
@@ -1455,7 +1468,7 @@ export default function AdminWalletPanel() {
               <input
                 value={userSearch}
                 onChange={(event) => setUserSearch(event.target.value)}
-                placeholder="Rechercher nom ou e-mail…"
+                placeholder="Rechercher nom, pseudo ou e-mail…"
                 className="min-h-10 w-full rounded-lg border border-white/10 bg-[#090a0c] px-3 py-2 text-sm text-white placeholder:text-zinc-600 sm:w-64"
               />
             </div>
@@ -1469,9 +1482,25 @@ export default function AdminWalletPanel() {
                   return (
                     <li key={user.id} className="space-y-3 p-4 sm:p-5">
                       <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
-                        <div className="min-w-0">
+                        <div className="flex min-w-0 items-start gap-3">
+                          {(() => {
+                            const avatarUrl = avatarUrlFor(user.id, user.avatar_updated_at);
+                            return (
+                              <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-[linear-gradient(145deg,#34d399_0%,#059669_58%,#0284c7_125%)] text-sm font-black text-white">
+                                {avatarUrl ? (
+                                  <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
+                                ) : (
+                                  user.name.trim().charAt(0).toUpperCase() || '?'
+                                )}
+                              </span>
+                            );
+                          })()}
+                          <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <h4 className="font-medium text-white">{user.name}</h4>
+                            {user.username && (
+                              <span className="font-mono text-xs text-emerald-300">@{user.username}</span>
+                            )}
                             {user.is_admin === 1 && (
                               <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-xs text-violet-200">Admin</span>
                             )}
@@ -1492,6 +1521,7 @@ export default function AdminWalletPanel() {
                           </div>
                           <p className="mt-1 break-all text-sm text-zinc-300">{user.email}</p>
                           <p className="mt-1 break-all font-mono text-[11px] text-zinc-500">ID {user.id}</p>
+                          </div>
                         </div>
                         <div className="sm:text-right">
                           <p className="text-lg font-semibold tabular-nums text-white">
@@ -2468,6 +2498,91 @@ export default function AdminWalletPanel() {
                     <option value="gemini">Gemini</option>
                     <option value="meta">Meta AI</option>
                   </select>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset className="rounded-xl border border-emerald-300/25 p-3">
+              <legend className="px-1 text-sm font-medium text-emerald-200">Compétition & classement</legend>
+              <p className="mt-1 text-xs text-zinc-400">
+                Bannière et informations de la compétition affichée sur la page Apprendre (/learn), au-dessus du
+                classement public des traders (gain réalisé du bot uniquement, hors trades manuels).
+              </p>
+              <label className="mt-3 flex items-center gap-3 rounded-lg border border-white/10 px-3 py-2 text-sm text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={site.competitionEnabled}
+                  onChange={(event) => setSite({ ...site, competitionEnabled: event.target.checked })}
+                  className="h-5 w-5 accent-emerald-500"
+                />
+                Afficher la compétition sur /learn
+              </label>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <label className="block text-xs text-zinc-400">
+                  Statut affiché
+                  <select
+                    value={site.competitionStatus}
+                    onChange={(event) =>
+                      setSite({ ...site, competitionStatus: event.target.value as CompetitionStatus })
+                    }
+                    className={inputClass}
+                  >
+                    <option value="soon">Bientôt disponible</option>
+                    <option value="open">Inscriptions ouvertes</option>
+                    <option value="live">En cours</option>
+                    <option value="ended">Terminée</option>
+                  </select>
+                </label>
+                <label className="block text-xs text-zinc-400">
+                  Récompense (texte libre, facultatif)
+                  <input
+                    value={site.competitionPrize}
+                    onChange={(event) => setSite({ ...site, competitionPrize: event.target.value })}
+                    maxLength={80}
+                    placeholder="Ex. 1 000 000 Ar + badges"
+                    className={inputClass}
+                  />
+                </label>
+              </div>
+              <label className="mt-3 block text-xs text-zinc-400">
+                Titre (120 caractères max)
+                <input
+                  value={site.competitionTitle}
+                  onChange={(event) => setSite({ ...site, competitionTitle: event.target.value })}
+                  maxLength={120}
+                  placeholder="Grande compétition de trading"
+                  className={inputClass}
+                />
+              </label>
+              <label className="mt-3 block text-xs text-zinc-400">
+                Description (600 caractères max)
+                <textarea
+                  rows={3}
+                  maxLength={600}
+                  value={site.competitionDescription}
+                  onChange={(event) => setSite({ ...site, competitionDescription: event.target.value })}
+                  className={inputClass}
+                  placeholder="Expliquez les règles, le principe et la date de lancement…"
+                />
+              </label>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <label className="block text-xs text-zinc-400">
+                  Date de début (facultative)
+                  <input
+                    type="date"
+                    value={site.competitionStartDate}
+                    onChange={(event) => setSite({ ...site, competitionStartDate: event.target.value })}
+                    className={inputClass}
+                  />
+                </label>
+                <label className="block text-xs text-zinc-400">
+                  Date de fin (facultative)
+                  <input
+                    type="date"
+                    value={site.competitionEndDate}
+                    onChange={(event) => setSite({ ...site, competitionEndDate: event.target.value })}
+                    className={inputClass}
+                  />
                 </label>
               </div>
             </fieldset>

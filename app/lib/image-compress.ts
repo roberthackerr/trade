@@ -35,3 +35,31 @@ export async function prepareKycPhoto(file: File): Promise<File> {
     return file;
   }
 }
+
+/**
+ * Client-side avatar preparation: square center crop, 320 px JPEG so uploads
+ * stay tiny (well under the 300 KB server limit) and render sharply on retina.
+ */
+export async function prepareAvatarPhoto(file: File): Promise<File> {
+  if (!file.type.startsWith('image/')) return file;
+  const bitmap = await createImageBitmap(file);
+  try {
+    const size = Math.min(bitmap.width, bitmap.height);
+    const sx = Math.max(0, Math.round((bitmap.width - size) / 2));
+    const sy = Math.max(0, Math.round((bitmap.height - size) / 2));
+    const out = Math.min(320, Math.max(1, size));
+    const canvas = document.createElement('canvas');
+    canvas.width = out;
+    canvas.height = out;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+    ctx.drawImage(bitmap, sx, sy, size, size, 0, 0, out, out);
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', 0.85),
+    );
+    if (!blob) return file;
+    return new File([blob], 'avatar.jpg', { type: 'image/jpeg' });
+  } finally {
+    bitmap.close?.();
+  }
+}

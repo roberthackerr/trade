@@ -5,6 +5,8 @@ type AdminUserRow = {
   id: string;
   email: string;
   name: string;
+  username: string | null;
+  avatar_updated_at: number | null;
   is_admin: number;
   demo_mode: number;
   created_at: number;
@@ -31,7 +33,7 @@ export async function GET(request: Request) {
 
   const [usersRes, adjustmentsRes] = await Promise.all([
     env.DB.prepare(
-      `SELECT u.id, u.email, u.name, u.is_admin, u.demo_mode, u.created_at,
+      `SELECT u.id, u.email, u.name, u.username, u.avatar_updated_at, u.is_admin, u.demo_mode, u.created_at,
               COALESCE(a.balance, 0) AS balance,
               (SELECT COUNT(*) FROM wallet_holdings h WHERE h.user_id = u.id) AS holdings_count,
               (SELECT COUNT(*) FROM wallet_trades t WHERE t.user_id = u.id) AS trades_count,
