@@ -140,9 +140,8 @@ export const SITE_SETTING_DEFAULTS: Record<(typeof SITE_SETTING_KEYS)[number], s
   ai_provider: DEFAULT_AI_PROVIDER,
   competition_enabled: '1',
   competition_status: 'soon',
-  competition_title: 'Grande compétition de trading',
-  competition_description:
-    'Affrontez les meilleurs traders du bot NRBTrade et tentez de remporter la cagnotte.',
+  competition_title: '',
+  competition_description: '',
   competition_prize: '',
   competition_start_date: '',
   competition_end_date: '',

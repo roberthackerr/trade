@@ -364,6 +364,9 @@ const translations: Record<Language, Record<string, string>> = {
     learnGuideKicker: 'Torolalana',
     learnActionOpen: 'Jereo',
     competitionKicker: 'Fifaninanana',
+    competitionDefaultTitle: 'Fifaninanana lehibe amin’ny varotra',
+    competitionDefaultDesc:
+      'Miady amin’ny mpivarotra mahay indrindra amin’ny bot NRBTrade ianao ary miezaka hahazo ny loka.',
     competitionStatusSoon: 'Ho avy tsy ho ela',
     competitionStatusOpen: 'Sokafy ny fisoratana anarana',
     competitionStatusLive: 'Efa manomboka',
@@ -1260,6 +1263,9 @@ const translations: Record<Language, Record<string, string>> = {
     learnGuideKicker: 'Guides pratiques',
     learnActionOpen: 'Découvrir',
     competitionKicker: 'Compétition',
+    competitionDefaultTitle: 'Grande compétition de trading',
+    competitionDefaultDesc:
+      'Affrontez les meilleurs traders du bot NRBTrade et tentez de remporter la cagnotte.',
     competitionStatusSoon: 'Bientôt disponible',
     competitionStatusOpen: 'Inscriptions ouvertes',
     competitionStatusLive: 'En cours',
@@ -2156,6 +2162,9 @@ const translations: Record<Language, Record<string, string>> = {
     learnGuideKicker: 'Practical guides',
     learnActionOpen: 'Explore',
     competitionKicker: 'Competition',
+    competitionDefaultTitle: 'Grand trading competition',
+    competitionDefaultDesc:
+      'Compete against the best NRBTrade bot traders and try to win the prize pool.',
     competitionStatusSoon: 'Coming soon',
     competitionStatusOpen: 'Registration open',
     competitionStatusLive: 'Live now',

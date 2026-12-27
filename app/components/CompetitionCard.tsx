@@ -58,8 +58,9 @@ export default function CompetitionCard() {
   if (!site || !site.competitionEnabled) return null;
 
   const status = site.competitionStatus;
-  const title = site.competitionTitle.trim() || t('competitionKicker');
-  const description = site.competitionDescription.trim();
+  const title = site.competitionTitle.trim() || t('competitionDefaultTitle');
+  const description =
+    site.competitionDescription.trim() || t('competitionDefaultDesc');
   const start = formatCompetitionDate(site.competitionStartDate, language);
   const end = formatCompetitionDate(site.competitionEndDate, language);
 
