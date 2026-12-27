@@ -69,7 +69,7 @@ export default function LearnPage() {
   const stats = [
     { value: '8', label: t('guideTitle') },
     { value: '3', label: t('howTitle') },
-    { value: 'Bot', label: t('leaderboardKicker') },
+    { value: 'Top', label: t('leaderboardKicker') },
   ];
 
   return (

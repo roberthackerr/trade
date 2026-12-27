@@ -2506,7 +2506,7 @@ export default function AdminWalletPanel() {
               <legend className="px-1 text-sm font-medium text-emerald-200">Compétition & classement</legend>
               <p className="mt-1 text-xs text-zinc-400">
                 Bannière et informations de la compétition affichée sur la page Apprendre (/learn), au-dessus du
-                classement public des traders (gain réalisé du bot uniquement, hors trades manuels).
+                classement public des traders (gain réalisé sur tous les trades, bot et manuels).
               </p>
               <label className="mt-3 flex items-center gap-3 rounded-lg border border-white/10 px-3 py-2 text-sm text-zinc-300">
                 <input

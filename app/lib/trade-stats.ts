@@ -29,21 +29,22 @@ export type LeverageRow = {
 
 export type UserTradeStats = {
   /**
-   * Bot-only realized net P&L over closed bot spot positions and closed/liquidated
-   * bot margin positions (MGA). Manual orders and internal conversion legs are
-   * excluded from the trade count; bot funding/settlement legs are replayed only
-   * to keep the bot cost basis coherent.
+   * Realized net P&L over closed Spot positions and closed/liquidated Margin
+   * positions (MGA). Internal conversion legs are excluded from the trade
+   * count but replayed to keep the cost basis coherent. Callers choose which
+   * rows are included (e.g. bot-only for /bot, or all sources for the public
+   * leaderboard).
    */
   realizedPnlMga: number;
-  /** Bot main executions: bot spot buys + bot margin positions. */
+  /** Main executions: Spot buys + Margin positions from the provided rows. */
   tradesCount: number;
   spotTradesCount: number;
   leverageTradesCount: number;
-  /** Bot margin positions still open (no realized P&L yet). */
+  /** Margin positions still open (no realized P&L yet). */
   openPositions: number;
   demo: boolean;
-  /** Indicates that these figures only include bot-attributed executions. */
-  botOnly: true;
+  /** Indicates whether the provided rows were limited to bot executions. */
+  botOnly: boolean;
 };
 
 type Basis = { qtyMicro: bigint; costMga: number };
@@ -83,9 +84,11 @@ function ceilDiv(value: bigint, divisor: bigint): bigint {
 }
 
 /**
- * Replays the user's bot-attributed ledger in chronological order to compute
- * realized P&L and trade count for the active portfolio (real wallet or demo).
- * Manual orders (source = 'manual') are excluded entirely.
+ * Replays the provided trade rows in chronological order to compute realized
+ * P&L and trade count for the active portfolio (real wallet or demo). Rows
+ * are filtered by the caller (bot-only for /bot stats, all sources for the
+ * public leaderboard). Internal conversion legs are replayed for cost basis
+ * but excluded from the trade count.
  *
  * Spot sells realize the difference between the MGA value of the proceeds and
  * the weighted-average MGA cost basis of the base currency sold. Closed or
@@ -93,19 +96,14 @@ function ceilDiv(value: bigint, divisor: bigint): bigint {
  * entry MGA valuation, with losses capped at the posted margin (settlement
  * never credits below zero).
  *
- * Closing sells and funding/settlement conversions carry source = 'bot' and
- * is_internal = 1 so the P&L replay stays coherent, while the public trade
- * count only includes main bot executions (is_internal = 0).
- */
-/**
  * Pure P&L replay shared by the per-user stats endpoint and the public
- * leaderboard. Rows must already be filtered to source = 'bot' and sorted
- * chronologically.
+ * leaderboard. Rows must be sorted chronologically per user.
  */
 export function computeUserTradeStats(
   spotRows: SpotTradeRow[],
   leverageRows: LeverageRow[],
   demo: boolean,
+  botOnly = true,
 ): UserTradeStats {
   const basis = new Map<string, Basis>();
   let realizedPnlMga = 0;
@@ -190,7 +188,7 @@ export function computeUserTradeStats(
     leverageTradesCount: leverageRows.length,
     openPositions,
     demo,
-    botOnly: true,
+    botOnly,
   };
 }
 

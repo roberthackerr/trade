@@ -39,8 +39,9 @@ function groupByUser<T extends { user_id: string }>(rows: T[]): Map<string, T[]>
 }
 
 /**
- * Public ranking based strictly on bot-attributed realized P&L (real wallet,
- * closed Spot and Margin positions). Manual trades are excluded, mirroring /bot.
+ * Public ranking based on total realized P&L across all closed real-wallet
+ * Spot and Margin trades (bot and manual), matching the wallet's trading
+ * activity rather than the bot alone.
  */
 export async function GET(request: Request) {
   const [usersRes, spotRes, leverageRes, viewer] = await Promise.all([
@@ -54,7 +55,6 @@ export async function GET(request: Request) {
       `SELECT user_id, id, currency, side, amount_micro, quote_amount_micro,
               total_mga, base_currency, quote_currency, is_internal
        FROM wallet_trades
-       WHERE source = 'bot'
        ORDER BY user_id ASC, created_at ASC, rowid ASC`,
     ).all<SpotTradeRow & { user_id: string }>(),
     env.DB.prepare(
@@ -62,7 +62,7 @@ export async function GET(request: Request) {
               notional_micro, margin_micro, entry_total_mga, status,
               close_rate_micro
        FROM wallet_leverage_positions
-       WHERE source = 'bot' AND demo = 0
+       WHERE demo = 0
        ORDER BY user_id ASC, opened_at ASC, rowid ASC`,
     ).all<LeverageRow & { user_id: string }>(),
     getWalletUser(request),
@@ -76,7 +76,7 @@ export async function GET(request: Request) {
       const spots = spotsByUser.get(user.id) ?? [];
       const leverage = leverageByUser.get(user.id) ?? [];
       if (spots.length === 0 && leverage.length === 0) return null;
-      const stats = computeUserTradeStats(spots, leverage, false);
+      const stats = computeUserTradeStats(spots, leverage, false, false);
       if (stats.tradesCount <= 0) return null;
       return {
         userId: user.id,
