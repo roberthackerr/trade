@@ -82,7 +82,7 @@ function formatCompetitionDate(iso: string, language: string): string {
   const locale = language === 'en' ? 'en-US' : 'fr-FR';
   return new Intl.DateTimeFormat(locale, {
     day: 'numeric',
-    month: 'long',
+    month: 'short',
     year: 'numeric',
   }).format(date);
 }
@@ -344,6 +344,7 @@ export default function ArenaPage() {
   const me = board?.me ?? null;
   const showMeFooter = Boolean(me) && !entries.some((entry) => entry.isMe);
   const summary = board?.summary;
+  const hasRanked = Boolean(summary && summary.traders > 0);
   const locale = language === 'en' ? 'en-US' : 'fr-FR';
   const updatedLabel = board
     ? new Intl.DateTimeFormat(locale, {
@@ -356,37 +357,34 @@ export default function ArenaPage() {
   const stats = [
     {
       label: t('arenaStatTraders'),
-      value: summary ? formatMga(summary.traders) : '—',
+      value: !board ? '—' : hasRanked && summary ? formatMga(summary.traders) : '0',
     },
     {
       label: t('arenaStatTrades'),
-      value: summary ? formatMga(summary.totalTrades) : '—',
-    },
-    {
-      label: t('arenaStatProfitable'),
-      value: summary ? formatMga(summary.profitableTraders) : '—',
+      value: !board ? '—' : hasRanked && summary ? formatMga(summary.totalTrades) : '0',
     },
     {
       label: t('arenaStatTopGain'),
-      value: summary ? formatGain(summary.topGainMga) : '—',
-      tone: summary ? gainColor(summary.topGainMga) : undefined,
+      value: hasRanked && summary ? formatGain(summary.topGainMga) : '—',
+      tone: hasRanked ? 'var(--positive)' : undefined,
     },
   ];
 
   const status = site?.competitionStatus ?? 'soon';
-  const competitionTitle = site?.competitionTitle.trim() || t('competitionDefaultTitle');
+  const competitionVisible = Boolean(site?.competitionEnabled);
+  const competitionTitle =
+    (site?.competitionTitle ?? '').trim() || t('competitionDefaultTitle');
   const competitionDescription =
-    site?.competitionDescription.trim() || t('competitionDefaultDesc');
-  const competitionPrize = site?.competitionPrize.trim() ?? '';
+    (site?.competitionDescription ?? '').trim() || t('competitionDefaultDesc');
+  const competitionPrize = (site?.competitionPrize ?? '').trim();
   const startLabel = formatCompetitionDate(site?.competitionStartDate ?? '', language);
   const endLabel = formatCompetitionDate(site?.competitionEndDate ?? '', language);
   const countdown = resolveCountdown(site, nowMs);
   const countdownItems = countdown?.mode === 'countdown' ? countdownParts(countdown.target, nowMs) : [];
-  const rules = [t('competitionRule1'), t('competitionRule2'), t('competitionRule3')];
 
   return (
     <main className="mx-auto max-w-[1120px] px-4 pb-12 pt-5 sm:px-6 sm:pt-7">
-      {/* Hero */}
+      {/* Arena + competition, merged into one hero */}
       <section className="arena-hero relative overflow-hidden rounded-[28px] border">
         <div aria-hidden className="arena-hero-grid pointer-events-none absolute inset-0" />
         <div aria-hidden className="arena-orb arena-orb-a" />
@@ -415,169 +413,132 @@ export default function ArenaPage() {
             </div>
           </div>
 
-          <div className="mt-6 max-w-3xl">
-            <h1 className="arena-title">{t('arenaTitle')}</h1>
-            <p className="arena-lead mt-3">{t('arenaLead')}</p>
-            <p className="arena-hero-meta mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="arena-live-dot" />
-                {tf('arenaAutoRefresh', { seconds: POLL_MS / 1000 })}
-              </span>
-              {updatedLabel && <span aria-live="polite">· {tf('arenaUpdated', { time: updatedLabel })}</span>}
-            </p>
-          </div>
+          <div
+            className={`mt-6 grid gap-5 ${
+              competitionVisible ? 'lg:grid-cols-[1.02fr_0.98fr] lg:items-center' : ''
+            }`}
+          >
+            <div className="min-w-0">
+              <h1 className="arena-title">{t('arenaTitle')}</h1>
+              <p className="arena-lead mt-2.5">{t('arenaLead')}</p>
+              <p className="arena-hero-meta mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="arena-live-dot" />
+                  {tf('arenaAutoRefresh', { seconds: POLL_MS / 1000 })}
+                </span>
+                {updatedLabel && (
+                  <span aria-live="polite">· {tf('arenaUpdated', { time: updatedLabel })}</span>
+                )}
+              </p>
 
-          <div className="mt-7 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-            {stats.map((stat) => (
-              <div key={stat.label} className="arena-stat">
-                <p className="arena-stat-value" style={stat.tone ? { color: stat.tone } : undefined}>
-                  {stat.value}
-                </p>
-                <p className="arena-stat-label mt-1.5">{stat.label}</p>
+              <div className="mt-5 grid grid-cols-3 gap-2 sm:gap-2.5">
+                {stats.map((stat) => (
+                  <div key={stat.label} className="arena-stat">
+                    <p
+                      className="arena-stat-value"
+                      style={stat.tone ? { color: stat.tone } : undefined}
+                    >
+                      {stat.value}
+                    </p>
+                    <p className="arena-stat-label mt-1.5">{stat.label}</p>
+                  </div>
+                ))}
               </div>
-            ))}
+            </div>
+
+            {competitionVisible && (
+              <aside
+                className="arena-live-comp relative min-w-0 overflow-hidden rounded-2xl border p-4 sm:p-5"
+                aria-labelledby="arena-comp-title"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="arena-live-comp-kicker">
+                    <TrophyIcon className="h-3.5 w-3.5" />
+                    {t('competitionKicker')}
+                  </span>
+                  <span className={`learn-comp-status ${STATUS_TONE[status]}`}>
+                    {status === 'live' && <span aria-hidden className="learn-comp-pulse" />}
+                    {t(STATUS_KEY[status])}
+                  </span>
+                </div>
+
+                <h2 id="arena-comp-title" className="arena-live-comp-title">
+                  {competitionTitle}
+                </h2>
+                {competitionDescription && (
+                  <p className="arena-live-comp-desc">{competitionDescription}</p>
+                )}
+
+                {competitionPrize && (
+                  <div className="arena-live-prize">
+                    <span className="arena-live-prize-label">
+                      <TrophyIcon className="h-3.5 w-3.5" />
+                      {t('competitionPrizeLabel')}
+                    </span>
+                    <strong className="arena-live-prize-value">{competitionPrize}</strong>
+                  </div>
+                )}
+
+                {countdown?.mode === 'countdown' && (
+                  <div className="mt-3.5">
+                    <p className="arena-countdown-label">
+                      <span className="arena-live-dot" />
+                      {t(countdown.labelKey)}
+                    </p>
+                    <div className="arena-countdown">
+                      {countdownItems.map((item) => (
+                        <div key={item.labelKey} className="arena-count">
+                          <p className="arena-count-num">{item.value}</p>
+                          <p className="arena-count-label">{t(item.labelKey)}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {countdown?.mode === 'ended' && (
+                  <p className="arena-ended-note mt-3.5">{t('arenaEnded')}</p>
+                )}
+
+                {(startLabel || endLabel) && (
+                  <dl className="arena-live-dates">
+                    {startLabel && (
+                      <div>
+                        <dt>{t('competitionStarts')}</dt>
+                        <dd>{startLabel}</dd>
+                      </div>
+                    )}
+                    {endLabel && (
+                      <div>
+                        <dt>{t('competitionEnds')}</dt>
+                        <dd>{endLabel}</dd>
+                      </div>
+                    )}
+                  </dl>
+                )}
+              </aside>
+            )}
           </div>
         </div>
       </section>
 
-      {site?.competitionEnabled && (
-        <section className="arena-comp mt-5 overflow-hidden rounded-[26px]" aria-labelledby="arena-comp-title">
-          <div aria-hidden className="arena-comp-glow pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full" />
-          <div className="relative grid gap-6 p-5 sm:p-7 lg:grid-cols-[1.12fr_0.88fr] lg:items-center">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="learn-comp-kicker inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.16em]">
-                  <TrophyIcon className="h-3.5 w-3.5" />
-                  {t('competitionKicker')}
-                </span>
-                <span className={`learn-comp-status ${STATUS_TONE[status]}`}>
-                  {status === 'live' && <span aria-hidden className="learn-comp-pulse" />}
-                  {t(STATUS_KEY[status])}
-                </span>
-              </div>
-
-              <h2
-                id="arena-comp-title"
-                className="mt-3 text-[clamp(1.35rem,2.8vw,1.95rem)] font-black leading-tight tracking-[-0.02em] text-[color:var(--text-primary)]"
-              >
-                {competitionTitle}
-              </h2>
-              <p className="mt-2 max-w-2xl text-[13.5px] leading-relaxed text-[color:var(--text-secondary)]">
-                {competitionDescription}
-              </p>
-
-              {competitionPrize && (
-                <div className="arena-prize mt-4">
-                  <p className="arena-prize-label">
-                    <TrophyIcon className="h-3.5 w-3.5" />
-                    {t('competitionPrizeLabel')}
-                  </p>
-                  <p className="arena-prize-value">{competitionPrize}</p>
-                </div>
-              )}
-
-              {countdown?.mode === 'countdown' && (
-                <div className="mt-4">
-                  <p className="arena-countdown-label">
-                    <span className="arena-live-dot" />
-                    {t(countdown.labelKey)}
-                  </p>
-                  <div className="arena-countdown">
-                    {countdownItems.map((item) => (
-                      <div key={item.labelKey} className="arena-count">
-                        <p className="arena-count-num">{item.value}</p>
-                        <p className="arena-count-label">{t(item.labelKey)}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {countdown?.mode === 'ended' && (
-                <p className="arena-ended-note mt-4">{t('arenaEnded')}</p>
-              )}
-
-              {status === 'soon' && countdown?.mode === 'status' && (
-                <p className="mt-4 flex items-start gap-2 text-[12.5px] leading-relaxed text-[color:var(--text-secondary)]">
-                  <svg viewBox="0 0 24 24" className="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-                    <circle cx="12" cy="12" r="9" />
-                    <path d="M12 8v4l2.5 2" strokeLinecap="round" />
-                  </svg>
-                  {t('competitionComingSoonHint')}
-                </p>
-              )}
-
-              {(startLabel || endLabel) && (
-                <dl className="mt-4 flex flex-wrap gap-2.5">
-                  {startLabel && (
-                    <div className="learn-comp-chip">
-                      <dt>{t('competitionStarts')}</dt>
-                      <dd>{startLabel}</dd>
-                    </div>
-                  )}
-                  {endLabel && (
-                    <div className="learn-comp-chip">
-                      <dt>{t('competitionEnds')}</dt>
-                      <dd>{endLabel}</dd>
-                    </div>
-                  )}
-                </dl>
-              )}
-            </div>
-
-            <div className="learn-comp-rules relative rounded-2xl border p-4 sm:p-5">
-              <p className="learn-comp-rules-title text-[11px] font-bold uppercase tracking-[0.14em]">
-                {t('competitionRulesTitle')}
-              </p>
-              <ul className="mt-3 space-y-2.5">
-                {rules.map((rule, index) => (
-                  <li key={rule} className="learn-comp-rule flex items-start gap-2.5 text-[12.5px] leading-relaxed">
-                    <span className="learn-comp-rule-num mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md font-mono text-[10px] font-bold">
-                      {index + 1}
-                    </span>
-                    {rule}
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-5 flex flex-wrap gap-2">
-                <a href="/bot" className="btn btn-primary btn-sm no-underline">
-                  {t('competitionCtaBot')}
-                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
-                    <path d="M5 12h13M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </a>
-                <a href="/learn" className="btn btn-secondary btn-sm no-underline">
-                  {t('arenaBackLearn')}
-                </a>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
       {/* Podium */}
-      <section id="podium" className="mt-11" aria-labelledby="arena-podium-title">
-        <div>
-          <p className="kicker">TOP 3</p>
-          <h2
-            id="arena-podium-title"
-            className="mt-1.5 text-xl font-semibold tracking-tight text-[color:var(--text-primary)] sm:text-2xl"
-          >
-            {t('arenaPodiumTitle')}
-          </h2>
-          <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-[color:var(--text-secondary)]">
-            {t('arenaPodiumSub')}
-          </p>
-        </div>
-
-        {loading && !board ? (
-          <div className="arena-podium-grid mt-5">
-            {[1, 2, 3].map((item) => (
-              <div key={item} className="arena-podium-skeleton lb-skeleton" />
-            ))}
+      {entries.length > 0 && (
+        <section id="podium" className="mt-10" aria-labelledby="arena-podium-title">
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <p className="kicker">TOP 3</p>
+              <h2 id="arena-podium-title" className="arena-section-title">
+                {t('arenaPodiumTitle')}
+              </h2>
+            </div>
+            <span className="arena-live-inline hidden sm:inline-flex">
+              <span className="arena-live-dot" />
+              {t('arenaLive')}
+            </span>
           </div>
-        ) : top3.length > 0 ? (
-          <div className="arena-podium-grid mt-5" data-count={top3.length}>
+
+          <div className="arena-podium-grid mt-4" data-count={top3.length}>
             {top3.map((entry) => {
               const key = entryKey(entry);
               const orderClass =
@@ -616,47 +577,30 @@ export default function ArenaPage() {
                     {formatGain(entry.realizedPnlMga)}
                   </p>
                   <p className="arena-podium-meta">
-                    {tf(entry.tradesCount === 1 ? 'leaderboardTradeSingle' : 'leaderboardTradesValue', {
-                      count: entry.tradesCount,
-                    })}
-                    <br />
-                    {entry.spotTradesCount} {t('arenaSpot')} · {entry.leverageTradesCount}{' '}
-                    {t('arenaMargin')}
+                    {tf(
+                      entry.tradesCount === 1 ? 'leaderboardTradeSingle' : 'leaderboardTradesValue',
+                      { count: entry.tradesCount },
+                    )}
                   </p>
-                  {entry.openPositions > 0 && (
-                    <span className="arena-open-pill">
-                      {tf(
-                        entry.openPositions === 1
-                          ? 'leaderboardOpenPositionSingle'
-                          : 'leaderboardOpenPositions',
-                        { count: entry.openPositions },
-                      )}
-                    </span>
-                  )}
                 </article>
               );
             })}
           </div>
-        ) : null}
-      </section>
+        </section>
+      )}
 
       {/* Full ranking */}
-      <section id="classement" className="mt-11" aria-labelledby="arena-ranking-title">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+      <section id="classement" className="mt-10" aria-labelledby="arena-ranking-title">
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="kicker">{t('leaderboardKicker')}</p>
-            <h2
-              id="arena-ranking-title"
-              className="mt-1.5 text-xl font-semibold tracking-tight text-[color:var(--text-primary)] sm:text-2xl"
-            >
+            <h2 id="arena-ranking-title" className="arena-section-title">
               {t('arenaRankingTitle')}
             </h2>
-            <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-[color:var(--text-secondary)]">
-              {t('arenaRankingSub')}
-            </p>
           </div>
-          <span className="hidden text-[11px] text-[color:var(--text-muted)] sm:inline">
-            {t('arenaAutoRefresh').replace('{seconds}', String(POLL_MS / 1000))}
+          <span className="arena-live-inline self-start sm:self-auto">
+            <span className="arena-live-dot" />
+            {t('arenaRankingSub')}
           </span>
         </div>
 
@@ -717,28 +661,20 @@ export default function ArenaPage() {
                     <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
                       <TraderAvatar entry={entry} className={entry.rank <= 3 ? 'arena-avatar-top' : ''} />
                       <div className="min-w-0">
-                        <p className="flex items-center gap-1.5 truncate text-[13.5px] font-semibold text-[color:var(--text-primary)]">
+                        <p className="flex items-center gap-1.5 text-[13.5px] font-semibold text-[color:var(--text-primary)]">
                           <span className="truncate">{entry.displayName}</span>
                           {entry.isMe && <span className="lb-you">{t('leaderboardYou')}</span>}
+                          <span className="hidden sm:inline-flex">
+                            <MovementBadge movement={movements[key]} t={t} tf={tf} />
+                          </span>
                         </p>
-                        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-[color:var(--text-muted)]">
+                        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-[color:var(--text-muted)] sm:hidden">
                           <span>
                             {tf(
                               entry.tradesCount === 1 ? 'leaderboardTradeSingle' : 'leaderboardTradesValue',
                               { count: entry.tradesCount },
                             )}
                           </span>
-                          {entry.openPositions > 0 && (
-                            <span>
-                              ·{' '}
-                              {tf(
-                                entry.openPositions === 1
-                                  ? 'leaderboardOpenPositionSingle'
-                                  : 'leaderboardOpenPositions',
-                                { count: entry.openPositions },
-                              )}
-                            </span>
-                          )}
                           <MovementBadge movement={movements[key]} t={t} tf={tf} />
                         </p>
                       </div>
@@ -798,7 +734,7 @@ export default function ArenaPage() {
           )}
         </div>
 
-        <div className="mt-6 flex justify-center">
+        <div className="mt-5 flex justify-center">
           <a href="/learn" className="btn btn-ghost btn-sm no-underline">
             <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
               <path d="M19 12H5M11 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />

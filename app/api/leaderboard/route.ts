@@ -39,9 +39,9 @@ function groupByUser<T extends { user_id: string }>(rows: T[]): Map<string, T[]>
 }
 
 /**
- * Public ranking based on total realized P&L across all closed real-wallet
- * Spot and Margin trades (bot and manual), matching the wallet's trading
- * activity rather than the bot alone.
+ * Public ranking of positive realized P&L across all closed real-wallet
+ * Spot and Margin trades (bot and manual). Loss-making and flat traders are
+ * intentionally left out so every displayed amount is a positive gain.
  */
 export async function GET(request: Request) {
   const [usersRes, spotRes, leverageRes, viewer] = await Promise.all([
@@ -77,13 +77,14 @@ export async function GET(request: Request) {
       const leverage = leverageByUser.get(user.id) ?? [];
       if (spots.length === 0 && leverage.length === 0) return null;
       const stats = computeUserTradeStats(spots, leverage, false, false);
-      if (stats.tradesCount <= 0) return null;
+      const realizedPnlMga = Math.round(stats.realizedPnlMga);
+      if (stats.tradesCount <= 0 || realizedPnlMga <= 0) return null;
       return {
         userId: user.id,
         displayName: user.username ? `@${user.username}` : user.name,
         username: user.username ?? null,
         avatarUrl: avatarUrlFor(user.id, user.avatar_updated_at),
-        realizedPnlMga: Math.round(stats.realizedPnlMga),
+        realizedPnlMga,
         tradesCount: stats.tradesCount,
         spotTradesCount: stats.spotTradesCount,
         leverageTradesCount: stats.leverageTradesCount,
@@ -106,7 +107,7 @@ export async function GET(request: Request) {
     traders: ranked.length,
     totalTrades: ranked.reduce((sum, entry) => sum + entry.tradesCount, 0),
     totalPnlMga: Math.round(ranked.reduce((sum, entry) => sum + entry.realizedPnlMga, 0)),
-    profitableTraders: ranked.filter((entry) => entry.realizedPnlMga > 0).length,
+    profitableTraders: ranked.length,
     openPositions: ranked.reduce((sum, entry) => sum + entry.openPositions, 0),
     topGainMga: ranked[0]?.realizedPnlMga ?? 0,
   };
